@@ -1296,7 +1296,7 @@ function autoSore(){
     if(!mu||muscleHasDone(s,mu))continue;const fb=s.fb[mu]||{};
     if(fb.skip||(fb.sor!=null&&!fb.auto)||!prevMuscle(m,mu,ord(s)))continue;
     const dv=preview||due.has(mu)?null:deriveSoreness(mu);
-    if(dv==null){if(!fb.auto)continue;   // undo a stale auto answer: back to the planned sets until the check-in
+    if(dv==null){if(!fb.auto||!(preview||due.has(mu)))continue;   // undo a stale auto answer (only for a preview or a check-in still due; a set logged and unticked today must not wipe it)
       delete fb.sor;delete fb.auto;delete fb.delta;s.exs.forEach(x=>{if(!x.ivl&&muscleOf(x)===mu)resize(x,x.base||x.planned||x.sets.length,setPlanner(m,s,x))});set=true;continue}
     if(dv===fb.sor)continue;
     s.fb[mu]=fb;fb.sor=dv;fb.auto=true;set=true;const before=s.exs.reduce((a,x)=>a+x.sets.length,0);applyMuscle(m,s,mu);
@@ -1549,14 +1549,18 @@ function toggleSet(ei,si){
     if(!s.done&&x.sets.some(q=>!q.done))restStart();else restStop();   // no rest after an exercise's last set (or the workout's)
     fireworks('set');
     if(si===0)matchTargets(x);
-    if(first){trackWorked(mu);mark('core')}
+    if(first){TRK[s.key+'|'+mu]=S.track[mu];trackWorked(mu);mark('core')}
     commit(s);render();
     if(meso().practice&&!x.sets.some(q=>!q.done)&&!meso().asked){meso().asked=1;ui.pq=(ui.pq||[]).concat(()=>{if(PRAC)practiceQ(x)});setTimeout(pqNext,900)}   // after the form check, if one opened
     const nd=s.exs.findIndex((_,i)=>!due0[i]&&noteDue(s,i));if(nd>=0)toast('Check the note on '+ex(s.exs[nd].exId).name+' before you start');
     const after=()=>{if(first)maybeSoreness(s,mu,dv);else maybePost(s,mu)};
     if(x.form==null&&x.sets.every(t=>t.done)){ui.pq=(ui.pq||[]).concat(after);askForm(ei)}else after();
-  }else{t.done=false;commit(s);render()}
+  }else{t.done=false;
+    // Unticking the muscle's only logged set: put its check-in history back, so it isn't counted as trained today.
+    const k=s.key+'|'+mu;if(k in TRK&&!muscleHasDone(s,mu)){if(TRK[k])S.track[mu]=TRK[k];else delete S.track[mu];delete TRK[k];mark('core')}
+    commit(s);render()}
 }
+const TRK={};   // check-in history from before a muscle's first set today, keyed session|muscle (memory only)
 /* After sets or an exercise are removed: if that leaves every remaining set done, ask what ticking the last set would
    have asked (form check for the exercise, then the muscle's pump/volume). Queued in ui.pq, so it waits for open sheets. */
 function afterRemove(s,ei,mu){
