@@ -116,6 +116,7 @@ h1,h2,h3{margin:0;font-family:var(--font-display);font-weight:700;letter-spacing
 .set{padding:8px 0;border-top:1px solid var(--line)}
 .cols{border:0}
 .mb.flat{margin:0}
+.set .shr{grid-column:2/4;margin-top:-4px;text-align:center;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
 .set .ib{width:30px;height:38px;border-radius:8px;color:var(--dim)}
 .set .ib svg{width:20px;height:20px}
 .set input{width:100%;height:46px;border-radius:8px;border:1px solid transparent;background:var(--input);text-align:center;font-family:var(--font-display);font-weight:600;font-size:24px;font-variant-numeric:tabular-nums;color:var(--fg);padding:0 4px}
@@ -1081,7 +1082,7 @@ function exHistory(exId){
     const done=x.sets.filter(t=>t.done&&t.w>0&&t.r>0);if(!done.length)continue;
     const T=t=>totOf(x,t.w);
     let best=done[0];for(const t of done)if(e1rm(T(t),t.r)>e1rm(T(best),best.r))best=t;
-    out.push({k:m.created*1000+ord(s),date:s.date||m.start,meso:m.name,quick:!!m.quick,wk:s.wk,di:s.di,day:((m.days||[])[s.di]||{}).name||'',bw:x.abw!=null?x.abw:null,form:x.form,sets:done.map(t=>({w:t.w,r:t.r,tot:T(t),side:!!x.side})),e1:e1rm(T(best),best.r),top:{w:best.w,r:best.r,tot:T(best),side:!!x.side}});
+    out.push({k:m.created*1000+ord(s),date:s.date||m.start,meso:m.name,quick:!!m.quick,wk:s.wk,di:s.di,day:((m.days||[])[s.di]||{}).name||'',bw:x.abw!=null?x.abw:null,form:x.form,sets:done.map(t=>({w:t.w,r:t.r,tot:T(t),side:!!x.side,hp:t.hp})),e1:e1rm(T(best),best.r),top:{w:best.w,r:best.r,tot:T(best),side:!!x.side}});
   }
   return out.sort((a,b)=>a.k-b.k);
 }
@@ -1334,7 +1335,7 @@ function viewWorkout(){
          :'<input inputmode="decimal" enterkeyhint="done" data-chg="setw" value="'+fmt(t.w)+'" placeholder="–" aria-label="Weight">')
        +'<input inputmode="numeric" enterkeyhint="done" data-chg="setr" class="'+(!t.done&&t.r===t.pr?'dim':'')+'" value="'+fmt(t.r)+'" placeholder="–" aria-label="Reps">'
        +vsCell(x,t)
-       +'<button class="logb" data-act="log" aria-label="Log set">'+I.check+'</button></div>';
+       +'<button class="logb" data-act="log" aria-label="Log set">'+I.check+'</button>'+(t.done&&t.hp?'<span class="shr">♥ '+t.hp+' peak</span>':'')+'</div>';
   for(const g of ssGroups(s.exs)){
     for(const ei of g){const mu=ex(s.exs[ei].exId).muscle;if(mu!==last){h+=badge(mu);last=mu}}
     if(g.length>1){   // superset: one card, sets interleaved by round
@@ -1547,7 +1548,7 @@ function toggleSet(ei,si){
     const due0=s.exs.map((_,i)=>noteDue(s,i));
     t.done=true;if(!s.date)s.date=today();delete s.skipped;
     if(!s.done&&x.sets.some(q=>!q.done))restStart();else restStop();   // no rest after an exercise's last set (or the workout's)
-    fireworks('set');
+    fireworks('set');try{hrSetDone(s,x,t)}catch(e){}
     if(si===0)matchTargets(x);
     if(first){TRK[s.key+'|'+mu]=S.track[mu];trackWorked(mu);mark('core')}
     commit(s);render();
@@ -1555,7 +1556,7 @@ function toggleSet(ei,si){
     const nd=s.exs.findIndex((_,i)=>!due0[i]&&noteDue(s,i));if(nd>=0)toast('Check the note on '+ex(s.exs[nd].exId).name+' before you start');
     const after=()=>{if(first)maybeSoreness(s,mu,dv);else maybePost(s,mu)};
     if(x.form==null&&x.sets.every(t=>t.done)){ui.pq=(ui.pq||[]).concat(after);askForm(ei)}else after();
-  }else{t.done=false;
+  }else{t.done=false;hrSetUndo(t);
     // Unticking the muscle's only logged set: put its check-in history back, so it isn't counted as trained today.
     const k=s.key+'|'+mu;if(k in TRK&&!muscleHasDone(s,mu)){if(TRK[k])S.track[mu]=TRK[k];else delete S.track[mu];delete TRK[k];mark('core')}
     commit(s);render()}
@@ -1927,7 +1928,20 @@ function nerdSheet(){
 /* Heart rate, in two steps. Connect only shows the live reading (#hrchip). "Start logging" records into the workout that
    was open (HR.log = {mid, key}), even if another day is viewed meanwhile. Logging stops 60 s after every set of that
    workout is checked (HR.stopAt; cleared if a set is unchecked or added), on Finish, on Stop logging or on disconnect. */
-const HR={dev:null,bpm:null,saved:0,log:null,stopAt:0,stopT:0};
+const HR={dev:null,bpm:null,saved:0,log:null,stopAt:0,stopT:0,run:0,cur:null};
+/* Peak heart rate per set (t.hp), only while logging. A set's peak is the highest reading from the end of the previous
+   set's window until 30 s after it is ticked (heart rate keeps climbing for a bit after a set ends). HR.run is the max
+   since the last window closed; HR.cur is the set whose 30 s window is still open. Untick clears it. */
+const HP_AFTER=30000;
+function hrSetDone(s,x,t){if(!hrLogging(s))return;const now=Date.now();
+  t.hp=Math.max(HR.run,HR.bpm>30&&HR.bpm<240?HR.bpm:0)||undefined;if(!t.hp)delete t.hp;HR.run=0;HR.cur={s,x,t,until:now+HP_AFTER}}
+function hrSetUndo(t){delete t.hp;if(HR.cur&&HR.cur.t===t)HR.cur=null}
+function hrPeakShow(c){const ei=c.s.exs.indexOf(c.x),si=c.x.sets.indexOf(c.t),row=document.querySelector('.set[data-ei="'+ei+'"][data-si="'+si+'"]');
+  if(!row||ei<0||si<0||curSession()!==c.s)return;let el=row.querySelector('.shr');
+  if(!el){el=document.createElement('span');el.className='shr';row.appendChild(el)}el.textContent='♥ '+c.t.hp+' peak'}
+function hrPeak(b,now){if(!(b>30&&b<240))return;const c=HR.cur;
+  if(c&&now<c.until){if(!(c.t.hp>=b)){c.t.hp=b;hrPeakShow(c)}return}
+  if(c)HR.cur=null;HR.run=Math.max(HR.run,b)}
 const hrOK=()=>!!(navigator.bluetooth&&navigator.bluetooth.requestDevice);
 /* Connect: the picker first (cancelling it is silent), then up to 3 tries at the connection, each capped at 15 s,
    since Android often fails the first GATT connect. Handlers are set as properties, not added, so reconnecting the same
@@ -1959,8 +1973,8 @@ function hrBar(s){if(!HR.dev||!s||s.done)return '';const lg=hrLogging(s);
   return '<div class="hrbar gut"><button class="chip hrc'+(lg?' rec':' wait')+'" id="hrchip" data-act="hrmenu" aria-label="Heart rate. Open the heart rate menu">'+hrChipText(s)+'</button></div>'}
 function hrLogSession(){const L=HR.log;if(!L)return null;const m=S.mesos.find(z=>z.id===L.mid);return m&&m.sessions[L.key]?{m,s:m.sessions[L.key]}:null}
 function hrLogStart(){const m=meso(),s=curSession();if(!m||!s||s.done||!HR.dev)return;
-  if(!s.date)s.date=today();commit(s);HR.log={mid:m.id,key:s.key};HR.saved=0;hrArm();toast('Logging heart rate');render()}
-function hrLogStop(quiet){const L=hrLogSession();clearTimeout(HR.stopT);HR.stopAt=0;if(!HR.log)return;HR.log=null;
+  if(!s.date)s.date=today();commit(s);HR.log={mid:m.id,key:s.key};HR.saved=0;HR.run=0;HR.cur=null;hrArm();toast('Logging heart rate');render()}
+function hrLogStop(quiet){const L=hrLogSession();clearTimeout(HR.stopT);HR.stopAt=0;HR.cur=null;HR.run=0;if(!HR.log)return;HR.log=null;
   if(L)mark('meso:'+L.m.id);if(!quiet)toast('Heart rate logging stopped');render()}
 // Called after any set change: if every set of the logging workout is checked, stop logging in 60 s; otherwise cancel that.
 function hrArm(){const L=hrLogSession();if(!L){clearTimeout(HR.stopT);HR.stopAt=0;return}
@@ -1983,6 +1997,7 @@ function hrStop(){hrLogStop(true);const d=HR.dev;HR.dev=null;HR.bpm=null;if(d&&d
 function hrValue(b){HR.bpm=b;const el=$('#hrchip');if(el)el.textContent=hrChipText(curSession());
   const L=hrLogSession();if(!L)return;if(L.s.done){hrLogStop(true);return}const now=Date.now();
   if(HR.stopAt&&now>=HR.stopAt){hrLogStop();return}
+  hrPeak(b,now);
   if(addHr(L.s,b,now)&&now-HR.saved>15000){HR.saved=now;mark('meso:'+L.m.id)}}
 // Fireworks over the screen. fireworks('set'): one rocket each time a set is checked. fireworks(): the finish show, a
 // long run of bursts, one rocket that explodes into a cheer word, and a closing volley. Skipped for reduced-motion
@@ -2160,7 +2175,7 @@ stype(el){const s=curSession(),x=s.exs[ui.ei],t=x.sets[ui.si],v=el.dataset.v;del
 sdup(){const s=curSession(),x=s.exs[ui.ei],t=x.sets[ui.si];x.sets.splice(ui.si+1,0,withType({w:t.w,r:t.r,pw:t.pw,pr:t.pr,done:false},t.ty));x.planned=x.sets.length;commit(s);closeSheet();render()},
 srm(){const s=curSession(),x=s.exs[ui.ei],mu=muscleOf(x);x.sets.splice(ui.si,1);x.planned=x.sets.length;const gone=!x.sets.length;if(gone)s.exs.splice(ui.ei,1);commit(s);closeSheet();render();afterRemove(s,gone?null:ui.ei,mu)},
 exhist(el){const x=curSession().exs[ctx(el).ei];if(x.ivl){ivlHist(x.exId);return}const h=exHistory(x.exId).reverse().slice(0,8);
-  sheet('<h2>'+esc(ex(x.exId).name)+'</h2>'+(h.length?'<div class="hist">'+h.map(r=>'<div class="h"><b>'+esc(r.date)+'</b> <small>'+esc(r.meso)+(r.quick?'':' · week '+r.wk+histDay(r))+(r.bw>0?' · bodyweight '+fmt(r.bw)+' '+unit():'')+esc(formTag(r.form))+'</small><div class="num">'+r.sets.map(t=>fmt(t.w)+(t.side?'/end':'')+' × '+t.r).join('  ·  ')+'</div></div>').join('')+'</div>':'<div class="empty">No logged sets yet.</div>'))},
+  sheet('<h2>'+esc(ex(x.exId).name)+'</h2>'+(h.length?'<div class="hist">'+h.map(r=>'<div class="h"><b>'+esc(r.date)+'</b> <small>'+esc(r.meso)+(r.quick?'':' · week '+r.wk+histDay(r))+(r.bw>0?' · bodyweight '+fmt(r.bw)+' '+unit():'')+esc(formTag(r.form))+'</small><div class="num">'+r.sets.map(t=>fmt(t.w)+(t.side?'/end':'')+' × '+t.r+(t.hp?' ♥'+t.hp:'')).join('  ·  ')+'</div></div>').join('')+'</div>':'<div class="empty">No logged sets yet.</div>'))},
 exchart(el){const x=curSession().exs[ctx(el).ei];ui.chart=null;const c=lineChart(chartPts(x.exId));sheet('<h2>'+esc(ex(x.exId).name)+'</h2>'+c+'<p style="color:var(--muted);font-size:14px">Estimated one-rep max from your best set each session, in '+unit()+'. Touch the line for details.</p>');bindChart()},
 /* session */
 cal(){const m=meso(),n=m.days.length;let h='<h2>Pick a day</h2><div class="cal" style="--n:'+n+'">';
