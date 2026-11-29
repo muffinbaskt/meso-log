@@ -9,7 +9,7 @@ eval(src + `
 ;globalThis.T = {
   get S() { return S }, set S(v) { S = v },
   seedState, buildSession, applyMuscle, setDelta, distribute, planLoad, rirFor, ex, nextPending,
-  exHistory, lastPerf, loadMode, totOf, dayDiff, deriveSoreness, dueSoreness, trackWorked, normalize, today, e1rm, vsPlan, matchTargets, withType, makeEx, convertUnits, blankDays, syncDay, upgradeLib, libEx, LIB, quickMeso, isDl, unsafeBackup, setBodyweight, usesBw, ivlNext, applyMuscle, ssGroups, prioDelta, reorderItems, replaceItem, dropUntouched, noteDue, hasNote, filterEx, loggedIds, blankFilter, removeItem, parseHr, addHr, hrAvg, replanEx, planSet, explainMuscle, explainEx, srcIdx, reweigh, copyDays, pickDays
+  exHistory, lastPerf, loadMode, totOf, dayDiff, deriveSoreness, dueSoreness, trackWorked, normalize, today, e1rm, vsPlan, matchTargets, withType, makeEx, convertUnits, blankDays, syncDay, upgradeLib, libEx, LIB, quickMeso, isDl, unsafeBackup, setBodyweight, usesBw, ivlNext, applyMuscle, ssGroups, prioDelta, reorderItems, replaceItem, dropUntouched, noteDue, hasNote, filterEx, loggedIds, blankFilter, removeItem, parseHr, addHr, hrAvg, replanEx, planSet, explainMuscle, explainEx, srcIdx, reweigh, copyDays, pickDays, platesFor, recordOf, hrZone
 };`);
 
 let ok = 0, bad = 0;
@@ -593,5 +593,24 @@ eq(T.prioDelta(-2, 'maint', 3, 3), -2, 'maintain still removes');
   eq(d[0].items, [{ exId: 'bench-press-wide-grip', sets: 5, ss: true }, { exId: 'dumbbell-lateral-raise', sets: 3 }, { exId: 'leg-extension', sets: 3 }], 'copy keeps order and supersets; sets from the last logged non-recovery week');
   d[0].items[0].sets = 9; eq(m.days[0].items[0].sets, 3, 'copy does not share objects with the source plan'); }
 eq(T.pickDays([4, 0, 2, 0]), [{ name: 'Day 1', weekday: 0, items: [] }, { name: 'Day 2', weekday: 2, items: [] }, { name: 'Day 3', weekday: 4, items: [] }], 'picked weekdays: sorted, no repeats, named in order');
+// plates
+eq(T.platesFor(92.5, 'lb'), { per: [45, 45, 2.5], left: 0 }, 'plates: 92.5 a side');
+eq(T.platesFor(70, 'lb'), { per: [45, 25], left: 0 }, 'plates: 70 a side');
+eq(T.platesFor(41, 'lb'), { per: [35, 5], left: 1 }, 'plates: what they cannot make is left over');
+eq(T.platesFor(41.25, 'kg'), { per: [25, 15, 1.25], left: 0 }, 'plates in kg');
+eq(T.platesFor(0, 'lb'), { per: [], left: 0 }, 'plates: none');
+// records
+{ const prior = [{ tot: 200, r: 8 }, { tot: 225, r: 5 }];
+  eq(T.recordOf([], 300, 5), null, 'record: none the first time');
+  eq(T.recordOf(prior, 200, 10), 'max', 'record: more reps at the same load beats the estimated max');
+  eq(T.recordOf(prior, 230, 3), 'heavy', 'record: heaviest load even with a lower estimated max');
+  eq(T.recordOf(prior, 230, 3, true), null, 'record: no heaviest for bodyweight-only');
+  eq(T.recordOf(prior, 185, 8), null, 'record: lighter with the same reps as 200 x 8 is nothing');
+  eq(T.recordOf([{ tot: 200, r: 10 }, { tot: 150, r: 20 }], 150, 21), 'reps', 'record: most reps at this weight');
+  eq(T.recordOf(prior, 200, 8), null, 'record: equal is not a record'); }
+// zones
+eq([90, 95, 114, 133, 152, 171, 200].map(b => T.hrZone(b, 190)), [-1, 0, 1, 2, 3, 4, 4], 'heart rate zones by % of max');
+{ const s = {}; [[100, 0], [120, 2000], [180, 4000], [181, 20000]].forEach(([b, t]) => T.addHr(s, b, t, 190));
+  eq(s.hr.z, [0, 2, 0, 0, 7], 'time in zones: gap to each reading goes to its zone, capped at 5 s'); }
 console.log(ok + ' passed, ' + bad + ' failed');
 process.exit(bad ? 1 : 0);

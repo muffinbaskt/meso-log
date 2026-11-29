@@ -116,7 +116,21 @@ h1,h2,h3{margin:0;font-family:var(--font-display);font-weight:700;letter-spacing
 .set{padding:8px 0;border-top:1px solid var(--line)}
 .cols{border:0}
 .mb.flat{margin:0}
-.set .shr{grid-column:2/4;margin-top:-4px;text-align:center;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.set .shr.rec{color:var(--warn);font-weight:600}
+.ex.wu{background:transparent;border:1.5px dashed var(--line)}
+.ex.wu .ex-h h3{font-size:18px}
+.wut{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--warn);margin-left:4px}
+.wuadd{display:flex;align-items:center;gap:6px;margin:6px 0 4px;padding:8px 4px;color:var(--accent);font-weight:600;font-size:15px}
+.wuadd svg{width:18px;height:18px}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.stat{background:var(--surface2);border-radius:10px;padding:10px 12px}
+.stat b{display:block;font-family:var(--font-display);font-size:26px;line-height:1.1}
+.stat small{color:var(--muted);font-size:13px}
+.recs{margin:0;padding-left:18px}.recs li{margin:4px 0}
+.zbar{display:flex;height:12px;border-radius:6px;overflow:hidden;margin-top:10px;background:var(--surface2)}
+.zleg{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:6px;font-size:12px;color:var(--muted)}
+.zleg i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:4px}
+.set .shr{grid-column:2/6;margin-top:-4px;text-align:center;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
 .set .ib{width:30px;height:38px;border-radius:8px;color:var(--dim)}
 .set .ib svg{width:20px;height:20px}
 .set input{width:100%;height:46px;border-radius:8px;border:1px solid transparent;background:var(--input);text-align:center;font-family:var(--font-display);font-weight:600;font-size:24px;font-variant-numeric:tabular-nums;color:var(--fg);padding:0 4px}
@@ -737,7 +751,9 @@ function convertUnits(st,to){
     if(x.bar!=null)x.bar=convW(x.bar,to);   // history: exact, so totals stay true
     if(x.abw!=null)x.abw=convW(x.abw,to);
     for(const t of x.sets){t.w=convW(t.w,to);t.pw=convW(t.pw,to)}
+    for(const t of x.wu||[])t.w=convW(t.w,to);
   }
+  if(st.prefs.bwlog)st.prefs.bwlog=st.prefs.bwlog.map(([d,w])=>[d,convW(w,to)]);
   return st;
 }
 
@@ -1025,8 +1041,11 @@ const formTag=f=>f==null||f===3?'':' · form: '+FORM_LBL[f].toLowerCase();
 /* Heart rate from a Bluetooth monitor (standard Heart Rate Service). parseHr reads one measurement: flag bit 0 says 8 or 16 bit.
    s.hr per workout: n, sum, max for the average and peak, and pts with one reading per 10 s for later charts. */
 function parseHr(dv){return dv.getUint8(0)&1?dv.getUint16(1,true):dv.getUint8(1)}
-function addHr(s,bpm,t){if(!(bpm>30&&bpm<240))return false;const h=s.hr=s.hr||{n:0,sum:0,max:0,pts:[],last:null};
-  h.n++;h.sum+=bpm;if(bpm>h.max)h.max=bpm;if((h.last==null||t-h.last>=10000)&&h.pts.length<2000){h.pts.push(bpm);h.last=t}return true}
+function addHr(s,bpm,t,max){if(!(bpm>30&&bpm<240))return false;const h=s.hr=s.hr||{n:0,sum:0,max:0,pts:[],last:null};
+  h.n++;h.sum+=bpm;if(bpm>h.max)h.max=bpm;if((h.last==null||t-h.last>=10000)&&h.pts.length<2000){h.pts.push(bpm);h.last=t}
+  // time in zones (seconds): the gap since the previous reading (capped at 5 s) goes to this reading's zone
+  if(max>0){const z=hrZone(bpm,max);if(h.lt!=null&&z>=0){h.z=h.z||[0,0,0,0,0];h.z[z]+=Math.min(5000,Math.max(0,t-h.lt))/1000}h.lt=t}
+  return true}
 const hrAvg=h=>h&&h.n?Math.round(h.sum/h.n):null;
 const hasNote=x=>{const e=ex(x.exId)||{};return !!((e.pin&&e.pin.trim())||(x.note&&x.note.trim()))};
 function noteDue(s,ei){const x=s.exs[ei];if(!x||!hasNote(x)||x.noteSeen)return false;
@@ -1124,6 +1143,22 @@ function deriveSoreness(mu){
   if(!t.asked.some(a=>a.sore))return 0;
   return gap-dayDiff(t.workedOn,t.healedOn)>=2?1:2;
 }
+/* Barbell plates for one side, largest first, greedy over the usual gym set; left = what they can't make exactly. */
+const PLATES={lb:[45,35,25,10,5,2.5],kg:[25,20,15,10,5,2.5,1.25]};
+function platesFor(side,u){const per=[];let left=Math.round((side||0)*100)/100;if(!(left>0))return {per,left:0};
+  for(const p of PLATES[u]||PLATES.lb)while(left>=p-1e-6){per.push(p);left=Math.round((left-p)*100)/100}
+  return {per,left}}
+/* Personal records. prior = earlier logged sets of the exercise as {tot,r}. 'max': best estimated max yet; 'heavy':
+   heaviest load yet (not for bodyweight-only, where the load is just bodyweight); 'reps': most reps at this load or
+   heavier. Nothing the first time an exercise is done. */
+function recordOf(prior,tot,r,noHeavy){if(!prior.length||!(tot>0)||!(r>0))return null;
+  if(e1rm(tot,r)>Math.max(...prior.map(p=>e1rm(p.tot,p.r)))+1e-6)return 'max';
+  if(!noHeavy&&tot>Math.max(...prior.map(p=>p.tot))+1e-6)return 'heavy';
+  const at=prior.filter(p=>p.tot>=tot-1e-6);
+  return at.length&&r>Math.max(...at.map(p=>p.r))?'reps':null}
+const REC_LBL={max:'New best est. max',heavy:'Heaviest yet',reps:'Most reps at this weight'};
+/* Heart rate zone 0-4 by % of max: 50-60, 60-70, 70-80, 80-90, 90+. -1 below 50%. */
+const hrZone=(b,max)=>{const q=b/max;return !(max>0)||q<.5?-1:Math.min(4,Math.floor((q-.5)*10+1e-9))};
 const sessCounts=s=>{let d=0,t=0;for(const x of s.exs){t+=x.sets.length;d+=x.sets.filter(z=>z.done).length}return {d,t}};
 </script>
 
@@ -1311,7 +1346,7 @@ function render(){
   const y=window.scrollY;
   const v={workout:viewWorkout,mesos:viewMesos,templates:viewTemplates,exercises:viewExercises,more:viewMore}[ui.tab]();
   $('#app').innerHTML='<div class="wrap">'+v+'</div>'+tabbar();
-  if(ui.chart)bindChart();
+  bindChart();
   window.scrollTo(0,y);
   maybeAskBw();
 }
@@ -1324,22 +1359,33 @@ function viewWorkout(){
   if(!m)return '<div class="gut">'+soreBanner()+'</div><div class="empty gut" style="padding-top:60px"><h2>No plan yet</h2><p>Make a plan: pick your workout days and add your exercises. Your sets, reps and feedback get logged here.</p><button class="btn pri" style="margin-top:14px" data-act="newmeso">New plan</button><p style="margin-top:22px">New here? See how it works, or try a practice workout. Nothing in it is saved.</p><div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:8px"><button class="btn" data-act="tour">How it works</button><button class="btn" data-act="practice">Practice workout</button></div><p style="margin-top:22px">Or log a one-off workout, no plan needed.</p><button class="btn" style="margin-top:8px" data-act="quick">Quick workout</button></div>';
   const s=curSession(),day=m.days[ui.di],rir=rirFor(m,ui.wk),dl=isDl(m,ui.wk),c=sessCounts(s);
   let h=m.practice?'<header class="top"><div class="top-in gut"><div class="grow"><h1>Practice workout</h1><div class="sub">Try it out. Nothing here is saved.</div></div>'+restBtn()+'<button class="ib" data-act="pracexit" aria-label="Close practice workout">'+I.x+'</button></div><div class="prog"><i id="prog" style="width:'+(c.t?c.d/c.t*100:0)+'%"></i></div></header>':m.quick?'<header class="top"><div class="top-in gut"><div class="grow"><h1>Quick workout</h1><div class="sub">'+esc(s.date||m.start)+' · no plan, logged to history</div></div>'+hrBtn()+restBtn()+'<button class="ib" data-act="quickclose" aria-label="Close quick workout">'+I.x+'</button><button class="ib" data-act="sessmenu" aria-label="Workout menu">'+I.kebab+'</button></div>'+hrBar(s)+'<div class="prog"><i id="prog" style="width:'+(c.t?c.d/c.t*100:0)+'%"></i></div></header>':'<header class="top"><div class="top-in gut"><div class="grow"><h1>Week '+ui.wk+' <span>Day '+(ui.di+1)+'</span></h1><div class="sub">'+esc(WD[day.weekday])+' · '+esc(day.name)+' · '+esc(m.name)+'</div></div>'+hrBtn()+restBtn()+'<button class="ib" data-act="cal" aria-label="Pick day">'+I.cal+'</button><button class="ib" data-act="sessmenu" aria-label="Workout menu">'+I.kebab+'</button></div>'+hrBar(s)+'<div class="prog"><i id="prog" style="width:'+(c.t?c.d/c.t*100:0)+'%"></i></div></header>';
-  h+='<div class="gut">'+(m.practice?'':soreBanner())+'<div class="chips">'+(m.practice?'<span class="chip hot">Practice: tap ✓ to log a set</span>':m.quick?'<span class="chip">Weights start from your last logged set</span>':'')+(m.quick?'':(dl?'<span class="chip hot">Recovery week</span>':'')+'<span class="chip hot">'+tankLabel(rir)+(rir===0.5?' · test week':'')+'</span>')+(s.done?'<span class="chip">'+(s.skipped?'Skipped ':'Finished ')+esc(s.date||'')+'</span>':'')+(s.hr&&s.hr.n?'<span class="chip">Avg ♥ '+hrAvg(s.hr)+' · peak '+s.hr.max+'</span>':'')+'</div>'+(s.note?'<button class="nbox daynote" data-act="daynote"><small>Workout note</small><p>'+esc(s.note)+'</p></button>':'');
+  h+='<div class="gut">'+(m.practice?'':soreBanner())+'<div class="chips">'+(m.practice?'<span class="chip hot">Practice: tap ✓ to log a set</span>':m.quick?'<span class="chip">Weights start from your last logged set</span>':'')+(m.quick?'':(dl?'<span class="chip hot">Recovery week</span>':'')+'<span class="chip hot">'+tankLabel(rir)+(rir===0.5?' · test week':'')+'</span>')+(s.done?(s.skipped?'<span class="chip">Skipped '+esc(s.date||'')+'</span>':'<button class="chip" data-act="summary">Finished '+esc(s.date||'')+' · summary</button>'):'')+(s.hr&&s.hr.n?'<span class="chip">Avg ♥ '+hrAvg(s.hr)+' · peak '+s.hr.max+'</span>':'')+'</div>'+(s.note?'<button class="nbox daynote" data-act="daynote"><small>Workout note</small><p>'+esc(s.note)+'</p></button>':'');
   let last=null,letter=0;
   const head=(x,ei,tag)=>{const e=ex(x.exId);
-    let o=(x.abw!=null?'<button class="bwchip" data-act="bwday">Bodyweight '+fmt(x.abw)+' '+unit()+' <span>· update</span></button>':'')+'<div class="ex-h"><div class="grow"><h3>'+(tag?'<span class="sstag">'+tag+'</span>':'')+esc(e.name)+(s.done&&!x.sets.some(t=>t.done)?'<span class="tag skip">Skipped</span>':'')+'</h3><p>'+(x.ivl?'Interval · every '+x.secs+' s · '+x.sets.length+' rounds':x.bwo?'Bodyweight':x.plus?'Bodyweight + weight · enter the added weight':esc(e.equip||'')+(x.side?' · per side + '+fmt(x.bar)+' '+unit()+' bar':'')+(x.assist?' · weight is the assistance':''))+(x.ivl?'':' · '+e.lo+'–'+e.hi+' reps')+'</p>'+(hasNote(x)?((d)=>'<button class="notechip'+(d?' due':'')+'" data-act="noteopen">'+I.note+(d?'Read note':'Note')+'</button>')(noteDue(s,ei)):'')+'</div><button class="ib" data-act="exhist" aria-label="History">'+I.hist+'</button><button class="ib" data-act="exmenu" aria-label="Exercise menu">'+I.kebab+'</button></div>';
+    let o=(x.abw!=null?'<button class="bwchip" data-act="bwday">Bodyweight '+fmt(x.abw)+' '+unit()+' <span>· update</span></button>':'')+'<div class="ex-h"><div class="grow"><h3>'+(tag?'<span class="sstag">'+tag+'</span>':'')+esc(e.name)+(s.done&&!x.sets.some(t=>t.done)?'<span class="tag skip">Skipped</span>':'')+'</h3><p>'+(x.ivl?'Interval · every '+x.secs+' s · '+x.sets.length+' rounds':x.bwo?'Bodyweight':x.plus?'Bodyweight + weight · enter the added weight':esc(e.equip||'')+(x.side?' · per side + '+fmt(x.bar)+' '+unit()+' bar':'')+(x.assist?' · weight is the assistance':''))+(x.ivl?'':' · '+e.lo+'–'+e.hi+' reps')+'</p>'+(hasNote(x)?((d)=>'<button class="notechip'+(d?' due':'')+'" data-act="noteopen">'+I.note+(d?'Read note':'Note')+'</button>')(noteDue(s,ei)):'')+(!x.ivl&&!x.wu&&!s.done&&!m.practice&&!x.sets.some(t=>t.done)?'<button class="notechip" data-act="xwu">'+I.plus+'Warm-up</button>':'')+'</div><button class="ib" data-act="exhist" aria-label="History">'+I.hist+'</button><button class="ib" data-act="exmenu" aria-label="Exercise menu">'+I.kebab+'</button></div>';
     if(x.swap)o+='<div class="flag">Severe joint pain last time. Consider replacing this exercise.</div>';
     return o};
+  // Warm-up: a mini exercise above the real one. Blank boxes (last time's warm-up shows as grey hints), + Add set,
+  // and none of it counts toward progress, records, set totals or prompts.
+  const wuCard=(x,ei)=>{if(!x.wu||x.ivl)return '';const ph=lastWu(s,x.exId),nx=x.wu.findIndex(q=>!q.done);
+    let o='<section class="ex wu" data-ei="'+ei+'"><div class="ex-h"><div class="grow"><h3>'+esc(ex(x.exId).name)+' <span class="wut">Warm-up</span></h3><p>Doesn’t count toward progress</p></div></div><div class="cols"><span></span><span>Weight</span><span>Reps</span><span></span><span>Log</span></div>';
+    x.wu.forEach((t,wi)=>{const p=ph[wi]||{},sl=!t.done&&wi===nx?plateText(x,t.w):'';
+      o+='<div class="set wus'+(t.done?' done':'')+'" data-ei="'+ei+'" data-wi="'+wi+'"><button class="ib" data-act="wurm" aria-label="Remove warm-up set '+(wi+1)+'">'+I.x+'</button>'
+        +'<input inputmode="decimal" enterkeyhint="done" data-chg="wuw" value="'+fmt(t.w)+'" placeholder="'+(p.w!=null?fmt(p.w):'–')+'" aria-label="Warm-up weight">'
+        +'<input inputmode="numeric" enterkeyhint="done" data-chg="wur" value="'+fmt(t.r)+'" placeholder="'+(p.r!=null?fmt(p.r):'–')+'" aria-label="Warm-up reps"><span></span>'
+        +'<button class="logb" data-act="wulog" aria-label="Log warm-up set">'+I.check+'</button>'+(sl?'<span class="shr">'+esc(sl)+'</span>':'')+'</div>'});
+    return o+'<button class="wuadd" data-act="wuadd">'+I.plus+'Add set</button></section>'};
   const row=(x,ei,t,si,tag)=>'<div class="set'+(t.done?' done':'')+'" data-ei="'+ei+'" data-si="'+si+'">'+(tag?'<button class="ib stl" data-act="setmenu" aria-label="'+tag+' set menu">'+tag+'</button>':t.ty?'<button class="ib stl" data-act="setmenu" aria-label="'+SET_TY[t.ty].name+' set. Set menu">'+SET_TY[t.ty].short+'</button>':'<button class="ib" data-act="setmenu" aria-label="Set menu">'+I.kebab+'</button>')
        +(x.bwo?'<button class="wlock" data-act="bwday" aria-label="Bodyweight '+fmt(t.w)+'. Tap to change your bodyweight">'+(t.w>0?fmt(t.w):'–')+'<small>BW</small></button>'   // locked: only the bodyweight box changes it
          :'<input inputmode="decimal" enterkeyhint="done" data-chg="setw" value="'+fmt(t.w)+'" placeholder="–" aria-label="Weight">')
        +'<input inputmode="numeric" enterkeyhint="done" data-chg="setr" class="'+(!t.done&&t.r===t.pr?'dim':'')+'" value="'+fmt(t.r)+'" placeholder="–" aria-label="Reps">'
        +vsCell(x,t)
-       +'<button class="logb" data-act="log" aria-label="Log set">'+I.check+'</button>'+(t.done&&t.hp?'<span class="shr">♥ '+t.hp+' peak</span>':'')+'</div>';
+       +'<button class="logb" data-act="log" aria-label="Log set">'+I.check+'</button>'+(sl=>sl?'<span class="shr'+(t.done&&t.rec?' rec':'')+'">'+esc(sl)+'</span>':'')(subLine(x,t,si===x.sets.findIndex(q=>!q.done)))+'</div>';
   for(const g of ssGroups(s.exs)){
     for(const ei of g){const mu=ex(s.exs[ei].exId).muscle;if(mu!==last){h+=badge(mu);last=mu}}
     if(g.length>1){   // superset: one card, sets interleaved by round
       const L=String.fromCharCode(65+letter++),xs=g.map(ei=>s.exs[ei]),n=Math.max(...xs.map(x=>x.sets.length));
+      h+=g.map(ei=>wuCard(s.exs[ei],ei)).join('');
       h+='<section class="ex ss"><div class="sslabel">Superset</div>'+g.map((ei,k)=>'<div class="ssmem" data-ei="'+ei+'">'+head(s.exs[ei],ei,L+(k+1))+'</div>').join('');
       h+='<div class="cols"><span></span><span>Weight</span><span>Reps</span><span></span><span>Log</span></div>';
       for(let si=0;si<n;si++){const here=g.filter(ei=>s.exs[ei].sets[si]),all=here.every(ei=>s.exs[ei].sets[si].done);
@@ -1347,7 +1393,7 @@ function viewWorkout(){
           +here.map(ei=>row(s.exs[ei],ei,s.exs[ei].sets[si],si,L+(g.indexOf(ei)+1))).join('')+'</div>'}
       h+='</section>';continue}
     const ei=g[0],x=s.exs[ei];
-    h+='<section class="ex" data-ei="'+ei+'">'+head(x,ei);
+    h+=wuCard(x,ei)+'<section class="ex" data-ei="'+ei+'">'+head(x,ei);
     if(x.ivl){const tot=x.sets.reduce((a,t)=>a+(t.done?t.r:t.pr),0);
       h+='<div class="ivl">'+x.sets.map((t,si)=>'<button class="rnd'+(t.done?(t.r<t.pr?' miss':' done'):'')+'" data-act="ivtap" data-si="'+si+'" aria-label="Round '+(si+1)+', '+(t.done?t.r+' reps logged':t.pr+' reps')+'"><small>'+(si+1)+'</small><b>'+(t.done?t.r:t.pr)+'</b></button>').join('')+'</div><p class="ivlsum">'+tot+' reps · tap a round when it is done</p></section>';continue}
     h+='<div class="cols"><span></span><span>'+(x.plus?'Added':x.assist?'Assist':'Weight')+'</span><span>Reps</span><span></span><span>Log</span></div>';
@@ -1369,7 +1415,7 @@ function viewMesos(){
     const total=m.weeks*m.days.length,done=Object.values(m.sessions).filter(s=>s.done).length,p=nextPending(m);
     h+='<div class="card"><h3>'+esc(m.name)+(m.id===S.activeMeso?'<span class="tag">Active</span>':'')+'</h3><p>'+m.weeks+' weeks · '+m.days.length+' days a week · from '+esc(m.start)+(m.style==='test'?' · test week':'')+'</p><div class="meter"><i style="width:'+(done/total*100)+'%"></i></div><p class="num">'+done+' of '+total+' workouts done'+(done<total?' · next is week '+p.wk+', day '+(p.di+1):' · complete')+'</p><div class="acts">'
       +(m.id===S.activeMeso?'':'<button class="btn pri" data-act="activate" data-id="'+m.id+'">Make active</button>')
-      +'<button class="btn" data-act="openmeso" data-id="'+m.id+'">Open</button><button class="btn" data-act="prio" data-id="'+m.id+'">Priorities</button><button class="btn bad" data-act="delmeso" data-id="'+m.id+'">Delete</button></div></div>';
+      +'<button class="btn" data-act="openmeso" data-id="'+m.id+'">Open</button><button class="btn" data-act="prio" data-id="'+m.id+'">Priorities</button>'+(m.id===S.activeMeso?'<button class="btn" data-act="progfrom">Sets per muscle</button>':'')+'<button class="btn bad" data-act="delmeso" data-id="'+m.id+'">Delete</button></div></div>';
   });
   if(qs.length){h+='<div class="sec">Quick workouts</div>';
     qs.slice().reverse().forEach(m=>{const s=m.sessions['1-0'],c=s?sessCounts(s):{d:0},n=s?s.exs.length:0;
@@ -1417,7 +1463,7 @@ function viewMore(){
   h+='<div class="sec">Settings</div><div class="card" style="margin-top:0"><div class="two"><div class="field" style="margin:0"><label for="s_unit">Weight unit</label><select id="s_unit" class="in" data-chg="unit"><option value="lb"'+(unit()==='lb'?' selected':'')+'>lb</option><option value="kg"'+(unit()==='kg'?' selected':'')+'>kg</option></select></div><div class="field" style="margin:0"><label for="s_bw">Bodyweight</label><input id="s_bw" class="in" inputmode="decimal" data-chg="bw" value="'+fmt(S.prefs.bw)+'"></div></div><div class="two" style="margin-top:12px"><div class="field" style="margin:0"><label for="s_bar">Bar weight</label><input id="s_bar" class="in" inputmode="decimal" data-chg="bar" value="'+fmt(S.prefs.bar)+'"></div><div class="field" style="margin:0"><label for="s_bl">Barbell entry</label><select id="s_bl" class="in" data-chg="barload"><option value="total"'+(S.prefs.barLoad!=='side'?' selected':'')+'>Total weight</option><option value="side"'+(S.prefs.barLoad==='side'?' selected':'')+'>One end only</option></select></div></div><p>Barbell entry is how you type weight on barbell exercises. One end only leaves out the bar and the other end, and the app adds them back for progression. You can override it per exercise from the exercise menu. Changing the unit converts every weight you have entered.</p></div>';
   h+=soreStatus();
   h+=accountCard();
-  h+='<div class="sec">Backup</div><div class="card" style="margin-top:0"><p id="status"></p><div class="acts"><button class="btn" data-act="export">Export backup</button><label class="btn" for="imp" style="cursor:pointer">Import backup</label><input id="imp" type="file" accept=".json,application/json" hidden data-chg="import"></div></div>';
+  h+='<div class="sec">Backup</div><div class="card" style="margin-top:0"><p id="status"></p><div class="acts"><button class="btn" data-act="export">Export backup</button><button class="btn" data-act="csv">Export spreadsheet (CSV)</button><label class="btn" for="imp" style="cursor:pointer">Import backup</label><input id="imp" type="file" accept=".json,application/json" hidden data-chg="import"></div></div>';
   h+='<div class="sec">How adjustments work</div><div class="card rules" style="margin-top:0"><p><b>Reps left in the tank.</b> How many more reps you could have done at the end of each set. Week 1 leaves 3 in the tank, and it drops each week until 0 (all out). With the test-week option, week 1 goes to 0–1 to measure your strength, then 2 drops to 0. The last week is a recovery week: 5 left in the tank, half the sets and lighter weight.</p><p><b>Weight and reps.</b> Progress is compared on total weight (bar plus both ends), even when you log one end. Each exercise uses your best logged set from last time and an Epley estimate of your max. It holds the weight and adds reps as the reps left in the tank drop, and steps the weight up by that exercise’s increment once reps would pass the top of its range. Bodyweight exercises (pull-ups, dips, weighted and assisted versions) go at half speed, so their reps climb about 1 every other week.</p><p><b>Sets.</b> Each workout day is planned from that same day last week, so one day never changes another. Your pump and volume answers can add or remove sets there, and being still sore when you start can take a set off (it never adds). Each exercise changes by 1 set at most per week. Added sets go to the exercise with the fewest, removed sets come from the one with the most.</p><p><b>Joint pain.</b> Moderate or severe pain on an exercise takes one set off it next time. Severe also flags it for replacement.</p><p>These are simple rules written for this app. They are not any other app’s algorithm.</p></div>';
   h+='<div class="sec">Danger zone</div><button class="li" data-act="resetall" style="color:var(--bad)"><b>Erase all data</b></button></div>';
   return h;
@@ -1449,8 +1495,8 @@ function renderStatus(){
 }
 
 /* ---------- charts ---------- */
-function lineChart(pts){
-  if(!pts.length)return '<div class="empty">Nothing logged for this exercise yet.</div>';
+function lineChart(pts,id,empty){id=id||'';
+  if(!pts.length)return '<div class="empty">'+(empty||'Nothing logged for this exercise yet.')+'</div>';
   const W=320,H=180,L=40,R=14,T=14,B=28,n=pts.length;
   let lo=Math.min(...pts.map(p=>p.y)),hi=Math.max(...pts.map(p=>p.y));if(lo===hi){lo-=5;hi+=5}
   const pad=(hi-lo)*.15,nice=r=>{const p=Math.pow(10,Math.floor(Math.log10(r))),f=r/p;return (f<=1?1:f<=2?2:f<=2.5?2.5:f<=5?5:10)*p};
@@ -1460,17 +1506,18 @@ function lineChart(pts){
   const d=pts.map((p,i)=>(i?'L':'M')+X(i).toFixed(1)+' '+Y(p.y).toFixed(1)).join(' ');
   const dots=pts.map((p,i)=>i===n-1?'':'<circle cx="'+X(i).toFixed(1)+'" cy="'+Y(p.y).toFixed(1)+'" r="3" fill="var(--accent)"/>').join('');
   const e=pts[n-1];
-  ui.chart={pts,X:pts.map((p,i)=>X(i)),Y:pts.map(p=>Y(p.y)),W,H};
-  return '<div class="chartwrap"><svg id="cs" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Estimated one-rep max over time">'+g
+  (ui.charts=ui.charts||{})[id]={pts,X:pts.map((p,i)=>X(i)),Y:pts.map(p=>Y(p.y)),W,H};
+  return '<div class="chartwrap"><svg id="cs'+id+'" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Trend over time">'+g
    +'<text x="'+L+'" y="'+(H-8)+'" font-size="10" fill="var(--dim)">'+esc(pts[0].x)+'</text><text x="'+(W-R)+'" y="'+(H-8)+'" text-anchor="end" font-size="10" fill="var(--dim)">'+esc(e.x)+'</text>'
    +'<path d="'+d+'" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>'+dots
    +'<circle cx="'+X(n-1).toFixed(1)+'" cy="'+Y(e.y).toFixed(1)+'" r="5" fill="var(--accent)" stroke="var(--surface)" stroke-width="2"/>'
-   +'<circle id="cc" r="6" fill="var(--accent)" stroke="var(--surface)" stroke-width="2" style="display:none"/>'
-   +'<rect id="ch" x="0" y="0" width="'+W+'" height="'+H+'" fill="transparent"/></svg><div class="tip" id="ctip"></div></div>';
+ +'<circle id="cc'+id+'" r="6" fill="var(--accent)" stroke="var(--surface)" stroke-width="2" style="display:none"/>'
+   +'<rect x="0" y="0" width="'+W+'" height="'+H+'" fill="transparent"/></svg><div class="tip" id="ctip'+id+'"></div></div>';
 }
-function bindChart(){
-  const svg=$('#cs');if(!svg||!ui.chart)return;
-  const c=ui.chart,tip=$('#ctip'),cc=$('#cc');
+function bindChart(){for(const id of Object.keys(ui.charts||{}))bindOne(id)}
+function bindOne(id){
+  const svg=$('#cs'+id),c=(ui.charts||{})[id];if(!svg||!c||svg.dataset.b)return;svg.dataset.b=1;
+  const tip=$('#ctip'+id),cc=$('#cc'+id);
   const mv=ev=>{const r=svg.getBoundingClientRect();const x=(ev.clientX-r.left)/r.width*c.W;let b=0,bd=1e9;c.X.forEach((v,i)=>{const dd=Math.abs(v-x);if(dd<bd){bd=dd;b=i}});
     cc.setAttribute('cx',c.X[b]);cc.setAttribute('cy',c.Y[b]);cc.style.display='';
     tip.textContent=c.pts[b].tip;tip.style.display='block';tip.style.left=Math.min(Math.max(c.X[b]/c.W*r.width,70),r.width-70)+'px';tip.style.top=(c.Y[b]/c.H*r.height)+'px'};
@@ -1499,6 +1546,9 @@ function viewProgress(){
     h+=lineChart(chartPts(ui.cx))+'<p>Estimated one-rep max from your best set each session, in '+unit()+'.</p>';
   }
   h+='</div>';
+  h+='<div class="sec">Bodyweight</div><div class="card" style="margin-top:0">'+lineChart(bwPts(),'bw','Log your bodyweight and it charts here.')+'<div class="acts"><button class="btn" data-act="bwedit">Log today’s bodyweight</button></div></div>';
+  const rp=hrRecPts();
+  if(rp.length)h+='<div class="sec">Heart rate recovery</div><div class="card" style="margin-top:0">'+lineChart(rp,'hr')+'<p>Average drop in the first minute of rest after each set, per workout. A bigger drop usually means better fitness.</p></div>';
   if(m&&!m.quick){
     h+='<div class="sec">Hard sets per week · '+esc(m.name)+'</div>';
     MUSCLES.forEach(mu=>{
@@ -1520,6 +1570,72 @@ function pruneQuick(keep){for(const m of S.mesos.filter(m=>m.quick&&m.id!==keep&
    while PRAC is set, and practiceEnd puts the real data back, so nothing logged here is saved, synced or in history. */
 const PRAC_EX=['dumbbell-curl-alternating','dumbbell-lateral-raise'];
 // Up/down graph cell of a set row (4th cell): green up = beat the plan, red down = below it, empty otherwise.
+/* Plate line for barbell exercises: per side when entering one end, else (total - bar) / 2. null bar = not a barbell. */
+function plateBar(x){if(x.side)return x.bar||0;if(x.bwo||x.plus||x.assist||x.ivl||!/barbell/i.test((ex(x.exId)||{}).equip||''))return null;return S.prefs.bar>0?S.prefs.bar:0}
+function plateText(x,w){const bar=plateBar(x);if(bar==null||!(w>0))return '';const side=x.side?w:(w-bar)/2;if(side<0)return '';
+  if(side===0)return 'Just the bar';const p=platesFor(side,unit());
+  return 'Plates a side: '+(p.per.length?p.per.map(fmt).join(' + '):'none')+(p.left>0?' ('+fmt(p.left)+' '+unit()+' short)':'')}
+/* The small line under a set: record and heart rate once logged; plates on the next set to do. */
+function subLine(x,t,next){const a=[];
+  if(t.done){if(t.rec)a.push('🏆 '+REC_LBL[t.rec]);if(t.hp)a.push('♥ '+t.hp+' peak'+(t.hrd!=null?' · ↓'+t.hrd+' in 1 min':''))}
+  else if(next){const pt=plateText(x,t.w);if(pt)a.push(pt)}
+  return a.join(' · ')}
+function subFix(ei){const s=curSession(),x=s&&s.exs[ei];if(!x)return;const nx=x.sets.findIndex(q=>!q.done);
+  x.sets.forEach((t,si)=>{const row=document.querySelector('.set[data-ei="'+ei+'"][data-si="'+si+'"]');if(!row)return;
+    let el=row.querySelector('.shr');const txt=subLine(x,t,si===nx);
+    if(!txt){if(el)el.remove();return}if(!el){el=document.createElement('span');row.appendChild(el)}el.className='shr'+(t.done&&t.rec?' rec':'');el.textContent=txt})}
+/* Earlier logged sets of this exercise: other workouts dated before this one (same day: earlier in order), plus the
+   earlier sets of this exercise today. */
+function priorSets(s,x,si){const d0=s.date||today(),m0=meso(),k0=m0.created*1000+ord(s),out=[];
+  for(const m of S.mesos)for(const z of Object.values(m.sessions)){if(z===s||!z.date||z.skipped)continue;
+    if(z.date>d0||(z.date===d0&&m.created*1000+ord(z)>=k0))continue;
+    for(const y of z.exs)if(y.exId===x.exId&&!y.ivl)for(const t of y.sets)if(t.done&&t.w>0&&t.r>0)out.push({tot:totOf(y,t.w),r:t.r})}
+  x.sets.slice(0,si).forEach(t=>{if(t.done&&t.w>0&&t.r>0)out.push({tot:totOf(x,t.w),r:t.r})});return out}
+function setRec(s,x,si){const t=x.sets[si],r=t.done&&!x.ivl&&t.w>0&&t.r>0?recordOf(priorSets(s,x,si),totOf(x,t.w),t.r,!!x.bwo):null;
+  if(r)t.rec=r;else delete t.rec;return r}
+/* Last logged warm-up of an exercise (its done sets), for the grey hints. */
+function lastWu(s,exId){let best=null,bd='';for(const m of S.mesos)for(const z of Object.values(m.sessions)){if(z===s||!z.date)continue;
+  const y=z.exs.find(e=>e.exId===exId&&e.wu&&e.wu.some(t=>t.done));if(y&&z.date>=bd){bd=z.date;best=y}}
+  return best?best.wu.filter(t=>t.done):[]}
+/* Workout summary, shown on Finish and from the Finished chip. */
+const fmtMin=sec=>sec<60?Math.round(sec)+'s':Math.round(sec/60)+'m';
+const ZC=['#5aa9e6','#57c27a','#e8c547','#f08a3c','#e5484d'];
+function zoneBar(h){const z=h&&h.z;if(!z||!z.some(v=>v>=1))return '';
+  return '<div class="zbar">'+z.map((v,i)=>v>0?'<i style="flex:'+v.toFixed(1)+';background:'+ZC[i]+'"></i>':'').join('')+'</div><div class="zleg">'+z.map((v,i)=>'<span><i style="background:'+ZC[i]+'"></i>Z'+(i+1)+' '+fmtMin(v)+'</span>').join('')+'</div>'}
+const hrDrop=s=>{const d=[];for(const x of s.exs)for(const t of x.sets)if(t.done&&t.hrd!=null)d.push(t.hrd);return d.length?Math.round(d.reduce((a,b)=>a+b,0)/d.length):null};
+function sumSheet(s,m){let sets=0,reps=0,vol=0,wu=0;const ats=[],recs=[];
+  for(const x of s.exs){for(const t of x.sets)if(t.done){sets++;reps+=t.r||0;if(!x.ivl&&t.w>0)vol+=totOf(x,t.w)*(t.r||0);if(t.at)ats.push(t.at);
+      if(t.rec)recs.push('<li><b>'+esc(ex(x.exId).name)+'</b> '+esc(REC_LBL[t.rec])+' <span class="num">'+fmt(t.w)+(x.side?'/end':'')+' × '+t.r+'</span></li>')}
+    for(const t of x.wu||[])if(t.done){wu++;if(t.at)ats.push(t.at)}}
+  const mins=ats.length>1?Math.max(1,Math.round((Math.max(...ats)-Math.min(...ats))/60000)):null,h=s.hr,dr=hrDrop(s);
+  const tile=(v,l)=>'<div class="stat"><b class="num">'+v+'</b><small>'+l+'</small></div>';
+  let o='<h2>Workout done</h2><p style="color:var(--muted);margin:2px 0 12px">'+esc(m.quick?'Quick workout':'Week '+s.wk+' · '+((m.days[s.di]||{}).name||'')+' · '+m.name)+' · '+esc(s.date||'')+'</p><div class="stats">'
+    +(mins!=null?tile(mins+' min','first to last set'):'')+tile(sets,'sets'+(wu?' (+'+wu+' warm-up)':''))+tile(reps,'reps')+tile(Math.round(vol).toLocaleString(),unit()+' moved')+'</div>';
+  if(recs.length)o+='<div class="sec">Records 🏆</div><ul class="recs">'+recs.join('')+'</ul>';
+  if(h&&h.n)o+='<div class="sec">Heart rate</div><p class="num" style="margin:0">Avg '+hrAvg(h)+' · peak '+h.max+(dr!=null?' · drops '+dr+' bpm in the first minute of rest':'')+'</p>'+zoneBar(h);
+  sheet(o+'<div class="foot"><button class="btn pri" data-act="close">Done</button></div>')}
+/* Bodyweight trend: bodyweight saved on logged workouts, then the bodyweight log (one per day) on top. */
+function bwLog(v){const d=today(),L=S.prefs.bwlog=(S.prefs.bwlog||[]).filter(e=>e[0]!==d);L.push([d,v]);L.sort((a,b)=>a[0]<b[0]?-1:1);if(L.length>1500)L.splice(0,L.length-1500)}
+const md=d=>d.slice(5).replace('-','/');
+function bwPts(){const mp={};for(const m of S.mesos)for(const s of Object.values(m.sessions)){if(!s.date)continue;const x=s.exs.find(y=>y.abw!=null&&y.sets.some(t=>t.done));if(x)mp[s.date]=x.abw}
+  for(const [d,w] of S.prefs.bwlog||[])mp[d]=w;
+  return Object.keys(mp).sort().map(d=>{const v=Math.round(mp[d]*10)/10;return {x:md(d),y:v,tip:md(d)+' · '+fmt(v)+' '+unit()}})}
+function hrRecPts(){const out=[];for(const m of S.mesos)for(const s of Object.values(m.sessions)){if(!s.date||!s.done)continue;const v=hrDrop(s);if(v!=null)out.push([s.date,v])}
+  return out.sort((a,b)=>a[0]<b[0]?-1:1).map(([d,v])=>({x:md(d),y:v,tip:md(d)+' · drops '+v+' bpm in the first minute'}))}
+/* Spreadsheet export: one row per logged set, warm-ups included. */
+function csvText(){const u=unit(),q=v=>{v=v==null?'':String(v);return /[",\r\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+  const rows=[['Date','Plan','Week','Day','Exercise','Muscle','Set','Kind','Weight entered ('+u+')','Total load ('+u+')','Reps','Peak HR','HR drop in 1 min','Record']],ss=[];
+  for(const m of S.mesos)for(const s of Object.values(m.sessions))if(s.date&&!s.skipped&&!m.practice)ss.push({m,s});
+  ss.sort((a,b)=>a.s.date<b.s.date?-1:a.s.date>b.s.date?1:ord(a.s)-ord(b.s));
+  for(const {m,s} of ss){const day=m.quick?'Quick workout':((m.days||[])[s.di]||{}).name||'',pl=m.quick?'':m.name,wk=m.quick?'':s.wk;
+    for(const x of s.exs){const e=ex(x.exId)||{},mu=(MUS[muscleOf(x)]||{}).name||'';
+      (x.wu||[]).forEach((t,i)=>{if(t.done)rows.push([s.date,pl,wk,day,e.name,mu,'W'+(i+1),'Warm-up',fmt(t.w),'',t.r,'','',''])});
+      x.sets.forEach((t,i)=>{if(t.done)rows.push([s.date,pl,wk,day,e.name,mu,i+1,x.ivl?'Interval round':t.ty?SET_TY[t.ty].name:'Regular',x.ivl?'':fmt(t.w)+(x.side?' per end':''),x.ivl?'':fmt(totOf(x,t.w)),t.r,t.hp||'',t.hrd!=null?t.hrd:'',t.rec?REC_LBL[t.rec]:''])})}}
+  return rows.map(r=>r.map(q).join(',')).join('\r\n')}
+async function saveFile(name,data,type,what){
+  if(!(window.claude&&window.claude.use)){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type}));a.download=name;document.body.appendChild(a);a.click();a.remove();toast(what+' downloaded');return}
+  try{const dl=await claude.use('downloads');if(dl){await dl.save({filename:name,data});toast(what+' saved');return}}catch(e){if(e&&e.code==='declined')return}
+  sheet('<h2>'+esc(what)+'</h2><p style="color:var(--muted)">Saving files is not available here. Copy this text and keep it somewhere safe.</p><textarea id="f_exp" class="in" readonly style="min-height:160px;font-size:12px">'+esc(data)+'</textarea><div class="foot"><button class="btn" data-act="close">Close</button><button class="btn pri" data-act="copyexp">Copy</button></div>')}
 const vsCell=(x,t)=>(v=>v?'<button class="ib chartb '+v+'" data-act="exchart" aria-label="'+(v==='up'?'Beat':'Below')+' the plan. Progress chart">'+(v==='up'?I.chart:I.chartDown)+'</button>':'<span></span>')(vsPlan(x,t,ui.wk));
 function practiceStart(){if(PRAC)return;if(HR.log){toast('Stop heart rate logging first');return}
   closeSheet();restStop();PRAC={S,tab:ui.tab,wk:ui.wk,di:ui.di};S=clone(S);
@@ -1538,7 +1654,7 @@ function leaveQuick(m){S.activeMeso=fallbackMeso(m.ret);mark('core');ui.tmp=null
 function ctx(el){const se=el.closest('[data-ei]');return {ei:se?+se.dataset.ei:null,si:el.closest('[data-si]')?+el.closest('[data-si]').dataset.si:null}}
 function muscleHasDone(s,mu){return s.exs.some(x=>muscleOf(x)===mu&&x.sets.some(t=>t.done))}
 function toggleSet(ei,si){
-  const s=curSession(),x=s.exs[ei],t=x.sets[si],mu=muscleOf(x);
+  const s=curSession(),x=s.exs[ei],t=x.sets[si],mu=muscleOf(x),m0=meso();
   if(!t.done){
     if(x.bwo&&!(t.w>0)){toast('Enter your bodyweight first');bwSheet(false);return}
     if(!x.ivl&&!(t.w>0||((x.plus||x.assist)&&t.w===0))){toast('Enter a weight first');return}
@@ -1546,17 +1662,19 @@ function toggleSet(ei,si){
     const first=!muscleHasDone(s,mu);
     const dv=first?deriveSoreness(mu):null;
     const due0=s.exs.map((_,i)=>noteDue(s,i));
-    t.done=true;if(!s.date)s.date=today();delete s.skipped;
+    t.done=true;t.at=Date.now();if(!s.date)s.date=today();delete s.skipped;
     if(!s.done&&x.sets.some(q=>!q.done))restStart();else restStop();   // no rest after an exercise's last set (or the workout's)
-    fireworks('set');try{hrSetDone(s,x,t)}catch(e){}
+    const rec=m0.practice?null:setRec(s,x,si);
+    fireworks(rec?'pr':'set');try{hrSetDone(s,x,t)}catch(e){}
     if(si===0)matchTargets(x);
     if(first){TRK[s.key+'|'+mu]=S.track[mu];trackWorked(mu);mark('core')}
     commit(s);render();
     if(meso().practice&&!x.sets.some(q=>!q.done)&&!meso().asked){meso().asked=1;ui.pq=(ui.pq||[]).concat(()=>{if(PRAC)practiceQ(x)});setTimeout(pqNext,900)}   // after the form check, if one opened
+    if(rec)toast('🏆 '+REC_LBL[rec]+': '+ex(x.exId).name,3200);
     const nd=s.exs.findIndex((_,i)=>!due0[i]&&noteDue(s,i));if(nd>=0)toast('Check the note on '+ex(s.exs[nd].exId).name+' before you start');
     const after=()=>{if(first)maybeSoreness(s,mu,dv);else maybePost(s,mu)};
     if(x.form==null&&x.sets.every(t=>t.done)){ui.pq=(ui.pq||[]).concat(after);askForm(ei)}else after();
-  }else{t.done=false;hrSetUndo(t);
+  }else{t.done=false;hrSetUndo(t);delete t.rec;delete t.at;
     // Unticking the muscle's only logged set: put its check-in history back, so it isn't counted as trained today.
     const k=s.key+'|'+mu;if(k in TRK&&!muscleHasDone(s,mu)){if(TRK[k])S.track[mu]=TRK[k];else delete S.track[mu];delete TRK[k];mark('core')}
     commit(s);render()}
@@ -1928,18 +2046,20 @@ function nerdSheet(){
 /* Heart rate, in two steps. Connect only shows the live reading (#hrchip). "Start logging" records into the workout that
    was open (HR.log = {mid, key}), even if another day is viewed meanwhile. Logging stops 60 s after every set of that
    workout is checked (HR.stopAt; cleared if a set is unchecked or added), on Finish, on Stop logging or on disconnect. */
-const HR={dev:null,bpm:null,saved:0,log:null,stopAt:0,stopT:0,run:0,cur:null};
+const HR={dev:null,bpm:null,saved:0,log:null,stopAt:0,stopT:0,run:0,cur:null,rec:null};
+const hrMax=()=>S.prefs.hrmax>0?S.prefs.hrmax:190;
 /* Peak heart rate per set (t.hp), only while logging. A set's peak is the highest reading from the end of the previous
    set's window until 30 s after it is ticked (heart rate keeps climbing for a bit after a set ends). HR.run is the max
    since the last window closed; HR.cur is the set whose 30 s window is still open. Untick clears it. */
 const HP_AFTER=30000;
+// Recovery (t.hrd): peak minus the first reading 60 s after the tick, if the next set hasn't been ticked by then.
 function hrSetDone(s,x,t){if(!hrLogging(s))return;const now=Date.now();
-  t.hp=Math.max(HR.run,HR.bpm>30&&HR.bpm<240?HR.bpm:0)||undefined;if(!t.hp)delete t.hp;HR.run=0;HR.cur={s,x,t,until:now+HP_AFTER}}
-function hrSetUndo(t){delete t.hp;if(HR.cur&&HR.cur.t===t)HR.cur=null}
-function hrPeakShow(c){const ei=c.s.exs.indexOf(c.x),si=c.x.sets.indexOf(c.t),row=document.querySelector('.set[data-ei="'+ei+'"][data-si="'+si+'"]');
-  if(!row||ei<0||si<0||curSession()!==c.s)return;let el=row.querySelector('.shr');
-  if(!el){el=document.createElement('span');el.className='shr';row.appendChild(el)}el.textContent='♥ '+c.t.hp+' peak'}
-function hrPeak(b,now){if(!(b>30&&b<240))return;const c=HR.cur;
+  t.hp=Math.max(HR.run,HR.bpm>30&&HR.bpm<240?HR.bpm:0)||undefined;if(!t.hp)delete t.hp;HR.run=0;HR.cur={s,x,t,until:now+HP_AFTER};HR.rec={s,x,t,at:now+60000}}
+function hrSetUndo(t){delete t.hp;delete t.hrd;if(HR.cur&&HR.cur.t===t)HR.cur=null;if(HR.rec&&HR.rec.t===t)HR.rec=null}
+function hrPeakShow(c){if(curSession()!==c.s)return;const ei=c.s.exs.indexOf(c.x);if(ei>=0)subFix(ei)}
+function hrPeak(b,now){if(!(b>30&&b<240))return;
+  const q=HR.rec;if(q&&now>=q.at){HR.rec=null;if(q.t.done&&q.t.hp&&now-q.at<15000){q.t.hrd=Math.max(0,q.t.hp-b);hrPeakShow(q)}}
+  const c=HR.cur;
   if(c&&now<c.until){if(!(c.t.hp>=b)){c.t.hp=b;hrPeakShow(c)}return}
   if(c)HR.cur=null;HR.run=Math.max(HR.run,b)}
 const hrOK=()=>!!(navigator.bluetooth&&navigator.bluetooth.requestDevice);
@@ -1973,8 +2093,8 @@ function hrBar(s){if(!HR.dev||!s||s.done)return '';const lg=hrLogging(s);
   return '<div class="hrbar gut"><button class="chip hrc'+(lg?' rec':' wait')+'" id="hrchip" data-act="hrmenu" aria-label="Heart rate. Open the heart rate menu">'+hrChipText(s)+'</button></div>'}
 function hrLogSession(){const L=HR.log;if(!L)return null;const m=S.mesos.find(z=>z.id===L.mid);return m&&m.sessions[L.key]?{m,s:m.sessions[L.key]}:null}
 function hrLogStart(){const m=meso(),s=curSession();if(!m||!s||s.done||!HR.dev)return;
-  if(!s.date)s.date=today();commit(s);HR.log={mid:m.id,key:s.key};HR.saved=0;HR.run=0;HR.cur=null;hrArm();toast('Logging heart rate');render()}
-function hrLogStop(quiet){const L=hrLogSession();clearTimeout(HR.stopT);HR.stopAt=0;HR.cur=null;HR.run=0;if(!HR.log)return;HR.log=null;
+  if(!s.date)s.date=today();commit(s);HR.log={mid:m.id,key:s.key};HR.saved=0;HR.run=0;HR.cur=null;HR.rec=null;hrArm();toast('Logging heart rate');render()}
+function hrLogStop(quiet){const L=hrLogSession();clearTimeout(HR.stopT);HR.stopAt=0;HR.cur=null;HR.rec=null;HR.run=0;if(!HR.log)return;HR.log=null;
   if(L)mark('meso:'+L.m.id);if(!quiet)toast('Heart rate logging stopped');render()}
 // Called after any set change: if every set of the logging workout is checked, stop logging in 60 s; otherwise cancel that.
 function hrArm(){const L=hrLogSession();if(!L){clearTimeout(HR.stopT);HR.stopAt=0;return}
@@ -1992,13 +2112,13 @@ function hrBtn(){if(!hrOK())return '';const s=curSession();if(!HR.dev&&s&&s.done
 function hrSheet(){const s=curSession(),lg=hrLogging(s);
   const st=!HR.dev?'Connect a Bluetooth heart rate monitor or a watch that broadcasts heart rate. Connecting only shows it live; Start logging saves it to this workout.'
     :'Now <b>'+(HR.bpm??'–')+'</b> bpm'+(lg?' · logging to this workout. It stops by itself a minute after your last set is checked.':HR.log?' · logging to another workout.':' · not logging.');
-  sheet('<h2>Heart rate</h2><p style="color:var(--muted);margin:4px 0 12px">'+st+(s&&s.hr&&s.hr.n?'<br>This workout: avg '+hrAvg(s.hr)+' · peak '+s.hr.max:'')+'</p><div class="menu">'+hrItems()+'</div><div class="foot"><button class="btn pri" data-act="close">Done</button></div>')}
+  sheet('<h2>Heart rate</h2><p style="color:var(--muted);margin:4px 0 12px">'+st+(s&&s.hr&&s.hr.n?'<br>This workout: avg '+hrAvg(s.hr)+' · peak '+s.hr.max:'')+'</p>'+(s&&s.hr?zoneBar(s.hr):'')+'<div class="menu">'+hrItems()+'</div><div class="field"><label for="f_hrmax">Max heart rate, for zones</label><input id="f_hrmax" class="in" inputmode="numeric" data-chg="hrmax" value="'+(S.prefs.hrmax||'')+'" placeholder="190"></div><p style="color:var(--muted);font-size:14px;margin-top:4px">Roughly 220 minus your age, or the highest you have seen. Zones: Z1 50–60% of max, Z2 60–70, Z3 70–80, Z4 80–90, Z5 90+.</p><div class="foot"><button class="btn pri" data-act="close">Done</button></div>')}
 function hrStop(){hrLogStop(true);const d=HR.dev;HR.dev=null;HR.bpm=null;if(d&&d.gatt.connected)d.gatt.disconnect();render()}
 function hrValue(b){HR.bpm=b;const el=$('#hrchip');if(el)el.textContent=hrChipText(curSession());
   const L=hrLogSession();if(!L)return;if(L.s.done){hrLogStop(true);return}const now=Date.now();
   if(HR.stopAt&&now>=HR.stopAt){hrLogStop();return}
   hrPeak(b,now);
-  if(addHr(L.s,b,now)&&now-HR.saved>15000){HR.saved=now;mark('meso:'+L.m.id)}}
+  if(addHr(L.s,b,now,hrMax())&&now-HR.saved>15000){HR.saved=now;mark('meso:'+L.m.id)}}
 // Fireworks over the screen. fireworks('set'): one rocket each time a set is checked. fireworks(): the finish show, a
 // long run of bursts, one rocket that explodes into a cheer word, and a closing volley. Skipped for reduced-motion
 // users; taps pass through.
@@ -2025,15 +2145,16 @@ function fwAudio(){
   }catch(e){return null}
 }
 function fireworks(mode){
-  const one=mode==='set';
+  const one=mode==='set',pr=mode==='pr';
   if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
   const snd=fwAudio(),pan=px=>Math.max(-.8,Math.min(.8,(px/innerWidth)*1.6-.8));
   const c=document.createElement('canvas'),x=c.getContext('2d'),dpr=Math.min(2,devicePixelRatio||1),W=innerWidth,H=innerHeight;
   c.width=W*dpr;c.height=H*dpr;c.style.cssText='position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:90';
   document.body.appendChild(c);x.scale(dpr,dpr);
-  const P=[],R=[],hues=[18,45,160,195,290,330],G=0.06,END=one?0:5200,t0=performance.now();
+  const P=[],R=[],hues=[18,45,160,195,290,330],G=0.06,END=one||pr?0:5200,t0=performance.now();
   const rk=(at,lo,span)=>R.push({at,x:W*(.15+.7*Math.random()),y:H,ty:H*(lo+span*Math.random()),h:hues[(Math.random()*hues.length)|0],up:true});
   if(one)rk(0,.2,.25);
+  else if(pr)for(let i=0;i<4;i++)rk(i*150,.12,.3);   // a record: a quick burst of four
   else{for(let i=0;i<14;i++)rk(i*230+Math.random()*120,.15,.3);   // steady run
     for(let i=0;i<7;i++)rk(3700+i*70+Math.random()*60,.12,.25);    // closing volley
     R.push({at:900,x:W/2,y:H,ty:H*.3,h:45,up:true,word:CHEERS[(Math.random()*CHEERS.length)|0]})}
@@ -2062,7 +2183,7 @@ function fireworks(mode){
     x.globalAlpha=1;
     if(t<END||R.some(r=>r.up)||P.some(q=>q.l>0))requestAnimationFrame(frame);else{c.remove();snd&&snd.close()}})(t0);
 }
-function saveDone(skip){const s=curSession(),m=meso();ui.justDone=true;restStop();if(hrLogging(s))hrLogStop(true);s.done=true;if(skip)s.skipped=true;else delete s.skipped;if(!s.date)s.date=today();commit(s);closeSheet();const p=nextPending(m);ui.wk=p.wk;ui.di=p.di;ui.tmp=null;render();window.scrollTo(0,0);toast(skip?'Workout skipped':'Workout saved');if(!skip)fireworks()}
+function saveDone(skip){const s=curSession(),m=meso();ui.justDone=true;restStop();if(hrLogging(s))hrLogStop(true);s.done=true;if(skip)s.skipped=true;else delete s.skipped;if(!s.date)s.date=today();commit(s);closeSheet();const p=nextPending(m);ui.wk=p.wk;ui.di=p.di;ui.tmp=null;render();window.scrollTo(0,0);toast(skip?'Workout skipped':'Workout saved');if(!skip){fireworks();sumSheet(s,m)}}
 function confirmSheet(title,msg,act,id){sheet('<h2>'+esc(title)+'</h2><p style="color:var(--muted)">'+esc(msg)+'</p><div class="foot"><button class="btn" data-act="close">Cancel</button><button class="btn pri" data-act="'+act+'" data-id="'+esc(id||'')+'">Confirm</button></div>')}
 
 /* ---------- action handlers ---------- */
@@ -2092,7 +2213,7 @@ ivsave(){const s=curSession(),t=s.exs[ui.ei].sets[ui.si],v=parseInt($('#f_ivr').
 ivundo(){const s=curSession(),t=s.exs[ui.ei].sets[ui.si];closeSheet();t.r=t.pr;toggleSet(ui.ei,ui.si)},
 dounit(){convertUnits(S,ui.unitTo);ui.tmp=null;mark('core',...S.mesos.map(m=>'meso:'+m.id));closeSheet();render();toast('Weights are now in '+unit())},
 setupsave(){const bw=num($('#f_sbw').value);if(!(bw>0)){toast('Enter your bodyweight');return}
-  const u=$('#f_su').value;convertUnits(S,u);S.prefs.bw=bw;S.prefs.barLoad=$('#f_sbl').value;ui.tmp=null;
+  const u=$('#f_su').value;convertUnits(S,u);S.prefs.bw=bw;bwLog(bw);S.prefs.barLoad=$('#f_sbl').value;ui.tmp=null;
   delete S.prefs.needsSetup;mark('core');closeSheet();render();if(!S.prefs.tour)tourOpen()},
 scopen(){openSoreCheck()},
 sclater(){closeSheet()},
@@ -2109,12 +2230,24 @@ ldsave(){const s=curSession(),x=s.exs[ui.ei],e=ex(x.exId),b=num($('#f_bar').valu
   mark('core');commit(s);closeSheet();render();toast(nS?'Entering one end. Total is bar plus both ends.':'Entering total weight.')},
 tab(el){if(PRAC)practiceEnd();ui.tab=el.dataset.v;ui.sub=null;ui.tpl=null;render();window.scrollTo(0,0)},
 log(el){const c=ctx(el);toggleSet(c.ei,c.si)},
+wuadd(el){const s=curSession(),x=s.exs[ctx(el).ei];x.wu=x.wu||[];x.wu.push({w:null,r:null,done:false});commit(s);render()},
+wurm(el){const s=curSession(),x=s.exs[ctx(el).ei],wi=+el.closest('[data-wi]').dataset.wi;x.wu.splice(wi,1);if(!x.wu.length)delete x.wu;commit(s);render()},
+wulog(el){const s=curSession(),x=s.exs[ctx(el).ei],wi=+el.closest('[data-wi]').dataset.wi,t=x.wu[wi];
+  if(t.done){t.done=false;delete t.at;commit(s);render();return}
+  if(t.w==null||t.r==null){const p=lastWu(s,x.exId)[wi];if(p){if(t.w==null&&p.w!=null)t.w=p.w;if(t.r==null)t.r=p.r}}   // empty boxes take last time's grey hint
+  if(!(t.r>0)){toast('Enter the reps');return}
+  t.done=true;t.at=Date.now();if(!s.date)s.date=today();delete s.skipped;fireworks('set');commit(s);render()},
+xwu(el){const s=curSession();if(el&&el.closest('[data-ei]'))ui.ei=ctx(el).ei;const x=s.exs[ui.ei];
+  if(x.wu){if(x.wu.some(t=>t.done)){toast('Untick the warm-up sets first');return}delete x.wu}else x.wu=[{w:null,r:null,done:false}];commit(s);closeSheet();render()},
+summary(){sumSheet(curSession(),meso())},
+csv(){saveFile('fit-r-good-sets-'+today()+'.csv',csvText(),'text/csv','Spreadsheet')},
+progfrom(){ui.tab='more';ui.sub='progress';render();window.scrollTo(0,0)},
 bwday(){bwSheet(false)},
 bwsame(){const s=curSession();s.bwAsked=true;commit(s);closeSheet();render()},
 bwdaysave(){const v=num($('#f_bwd').value);if(!(v>0)){toast('Enter a number');return}
-  const s=curSession(),m=meso();S.prefs.bw=v;setBodyweight(s,v,isDl(m,s.wk)?null:rirFor(m,s.wk));s.bwAsked=true;commit(s);mark('core');closeSheet();render()},
+  const s=curSession(),m=meso();S.prefs.bw=v;bwLog(v);setBodyweight(s,v,isDl(m,s.wk)?null:rirFor(m,s.wk));s.bwAsked=true;commit(s);mark('core');closeSheet();render()},
 bwedit(){sheet('<h2>Bodyweight</h2><div class="field"><label for="f_bw">Bodyweight ('+unit()+')</label><input id="f_bw" class="in" inputmode="decimal" value="'+fmt(S.prefs.bw)+'"></div><p style="color:var(--muted)">Used to prefill bodyweight exercises in sessions you have not opened yet.</p><div class="foot"><button class="btn" data-act="close">Cancel</button><button class="btn pri" data-act="bwsave">Save</button></div>')},
-bwsave(){const v=num($('#f_bw').value);if(v>0){S.prefs.bw=v;mark('core');closeSheet();render()}else toast('Enter a number')},
+bwsave(){const v=num($('#f_bw').value);if(v>0){S.prefs.bw=v;bwLog(v);mark('core');closeSheet();render()}else toast('Enter a number')},
 /* feedback */
 fbsor(el){pickOpt(el);ui.fb.sor=+el.dataset.v;$('#fbsave').disabled=false},
 fbskip(){const s=curSession();s.fb[ui.fb.mu]=s.fb[ui.fb.mu]||{};s.fb[ui.fb.mu].skip=true;commit(s);closeSheet();maybePost(s,ui.fb.mu)},
@@ -2126,6 +2259,7 @@ fbsavepost(){const s=curSession(),mu=ui.fb.mu,xs=s.exs.filter(x=>muscleOf(x)===m
 /* exercise menu */
 exmenu(el){const c=ctx(el);ui.ei=c.ei;const s=curSession(),x=s.exs[ui.ei],nx=s.exs[ui.ei+1],linked=x.ss&&nx;sheet('<h2>Exercise</h2><div class="menu">'
   +(linked||(nx&&!x.ivl&&!nx.ivl)?'<button class="li" data-act="xlink">'+I.link+'<div><b>'+(linked?'Unlink superset':'Superset with next exercise')+'</b><small>'+(linked?'Separate from ':'Alternate sets with ')+esc(ex(nx.exId).name)+'</small></div></button>':'')
+  +(x.ivl?'':'<button class="li" data-act="xwu">'+I.plus+(x.wu?'Remove warm-up':'<div><b>Add warm-up</b><small>Sets before this exercise that don’t count toward progress</small></div>')+'</button>')
   +'<button class="li" data-act="xnote">'+I.note+'Notes</button><button class="li" data-act="xorder">'+I.up+'Reorder exercises</button><button class="li" data-act="xrep">'+I.swap+'Replace</button><button class="li'+(ex(curSession().exs[ui.ei].exId).bw?' off':'')+'" data-act="xload">'+I.t_ex+'Weight entry</button><button class="li" data-act="xjoint">'+I.warn+'Joint pain</button><button class="li" data-act="xform">'+I.check+'Form</button>'+(meso().quick?'':'<button class="li" data-act="xfb">'+I.chart+'Pump &amp; volume</button>')+(x.ivl||!x.sets.some(t=>!t.done)?'':'<button class="li" data-act="xreplan">'+I.redo+'<div><b>Recalculate plan</b><small>Re-plan the sets you have not logged from your latest history</small></div></button>')+'<button class="li" data-act="xadd">'+I.plus+'Add set</button><button class="li" data-act="xskip">'+I.skip+'Skip remaining sets</button><button class="li bad" data-act="xrm">'+I.trash+'Remove exercise</button></div>')},
 xnote(){const s=curSession(),x=s.exs[ui.ei],e=ex(x.exId);
   sheet('<h2>Notes</h2><p style="color:var(--muted);margin-top:0">'+esc(e.name)+'</p><div class="field"><label for="f_note">Today only</label><textarea id="f_note" class="in" placeholder="Just for this workout">'+esc(x.note||'')+'</textarea></div><div class="field"><label for="f_pin">Pinned to this exercise</label><textarea id="f_pin" class="in" placeholder="Shows every time '+esc(e.name)+' comes up">'+esc(e.pin||'')+'</textarea></div><div class="foot"><button class="btn" data-act="close">Cancel</button><button class="btn pri" data-act="xnotesave">Save</button></div>')},
@@ -2215,7 +2349,7 @@ sessmenu(){if(meso().quick){sheet('<h2>Quick workout</h2><div class="menu">'+(cu
 finish(){const s=curSession(),m=meso();
   if(m.practice){const any=sessCounts(s).d;practiceEnd();if(any){fireworks();practiceDone()}else toast('Practice closed. Nothing was saved.');return}
   if(m.quick){if(!sessCounts(s).d){ACT.dodelmeso({dataset:{id:m.id}});toast('Nothing logged, so nothing saved');return}
-    restStop();if(hrLogging(s))hrLogStop(true);s.done=true;if(!s.date)s.date=today();commit(s);closeSheet();leaveQuick(m);toast('Saved to your history');fireworks();return}
+    restStop();if(hrLogging(s))hrLogStop(true);s.done=true;if(!s.date)s.date=today();commit(s);closeSheet();leaveQuick(m);toast('Saved to your history');fireworks();sumSheet(s,m);return}
   if(!sessCounts(s).d){sheet('<h2>Skip this workout?</h2><p style="color:var(--muted)">Nothing is logged yet. It will show as skipped in the calendar and nothing goes into your history. Next week’s weights and sets carry on from the last time you trained.</p><div class="foot"><button class="btn" data-act="close">Cancel</button><button class="btn pri" data-act="doskip">Skip workout</button></div>');return}
   saveDone(false)},
 doskip(){saveDone(true)},
@@ -2332,6 +2466,12 @@ document.addEventListener('pointerdown',e=>{const h=e.target.closest('[data-drag
 /* input handlers */
 document.addEventListener('change',e=>{
   const el=e.target,k=el.dataset.chg;if(!k)return;
+  if(k==='wuw'||k==='wur'){const c=ctx(el),s=curSession(),x=s.exs[c.ei],wi=+el.closest('[data-wi]').dataset.wi,t=x.wu[wi],v=num(el.value);
+    if(k==='wuw')t.w=v;else t.r=v;
+    if(t.done&&!(t.r>0)){t.done=false;el.closest('.set').classList.remove('done')}
+    const row=el.closest('.set');let sp=row.querySelector('.shr');const txt=!t.done&&wi===x.wu.findIndex(q=>!q.done)?plateText(x,t.w):'';
+    if(txt){if(!sp){sp=document.createElement('span');sp.className='shr';row.appendChild(sp)}sp.textContent=txt}else if(sp)sp.remove();
+    commit(s);return}
   if(k==='setw'||k==='setr'){
     const c=ctx(el),s=curSession(),x=s.exs[c.ei],t=x.sets[c.si],v=num(el.value);
     const rows=document.querySelectorAll('.ex[data-ei="'+c.ei+'"] .set');
@@ -2342,6 +2482,7 @@ document.addEventListener('change',e=>{
     if(t.done&&!(t.w>0&&t.r>0)){t.done=false;el.closest('.set').classList.remove('done')}
     if(c.si===0)matchTargets(x).forEach(j=>{const inp=rows[j]&&rows[j].querySelector('[data-chg="setr"]');if(inp)inp.value=fmt(x.sets[j].r)});
     {const row=el.closest('.set'),cell=row&&row.children[3];if(cell)cell.outerHTML=vsCell(x,t)}   // edited a logged set: refresh its up/down icon now
+    if(t.done)setRec(s,x,c.si);subFix(c.ei);   // record and plate lines follow the new numbers
     commit(s);updProg();return;
   }
   if(k==='tplname'){S.templates.find(z=>z.id===ui.tpl).name=el.value.trim()||'Template';mark('core')}
@@ -2349,7 +2490,8 @@ document.addEventListener('change',e=>{
   else if(k==='dayweekday'){S.templates.find(z=>z.id===ui.tpl).days[+el.closest('[data-di]').dataset.di].weekday=+el.value;mark('core')}
   else if(k==='unit'){const to=el.value;el.value=unit();if(to===unit())return;ui.unitTo=to;
     confirmSheet('Convert to '+to+'?','Every weight you have entered is converted: logged and planned sets, bodyweight and bar weights. Weight steps '+(to==='kg'?'halve (5 lb becomes 2.5 kg)':'double (2.5 kg becomes 5 lb)')+'. Switching back restores your logged numbers exactly.','dounit')}
-  else if(k==='bw'){const v=num(el.value);if(v>0){S.prefs.bw=v;mark('core')}}
+  else if(k==='bw'){const v=num(el.value);if(v>0){S.prefs.bw=v;bwLog(v);mark('core')}}
+  else if(k==='hrmax'){const v=num(el.value);if(v>=100&&v<=230)S.prefs.hrmax=Math.round(v);else{delete S.prefs.hrmax;el.value=''}mark('core')}
   else if(k==='bar'){const v=num(el.value);if(v!=null&&v>=0){S.prefs.bar=v;mark('core')}}
   else if(k==='exeq'){const c=el.value==='custom';$('#f_eq').hidden=!c;$('#w_load').hidden=!hasBar(el.value);if(c)$('#f_eq').focus()}
   else if(k==='exty'){$('#w_ivl').hidden=el.value!=='ivl';$('#w_sets').hidden=el.value==='ivl'}
