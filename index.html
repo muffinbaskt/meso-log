@@ -118,8 +118,14 @@ h1,h2,h3{margin:0;font-family:var(--font-display);font-weight:700;letter-spacing
 .mb.flat{margin:0}
 .set .shr.rec{color:var(--warn);font-weight:600}
 .ex.wu{background:transparent;border:1.5px dashed var(--line)}
-.ex.wu .ex-h h3{font-size:18px}
-.wut{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--warn);margin-left:4px}
+.wubar{display:flex;align-items:center;gap:8px;width:calc(100% + 28px);margin:-14px -14px 0;padding:10px 14px;border-radius:12px 12px 0 0;background:color-mix(in srgb,var(--warn) 14%,transparent);text-align:left}
+.ex.wu.col{padding-bottom:0}.ex.wu.col .wubar{border-radius:12px}
+.wut{font-size:13px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--warn)}
+.wun{flex:1;min-width:0;font-weight:600;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wuc{font-size:13px;color:var(--muted)}
+.wuchev svg{width:18px;height:18px}
+.wuchev{display:flex;color:var(--dim);transform:rotate(90deg);transition:transform .15s}.ex.wu.col .wuchev{transform:none}
+.wunote{margin:8px 0 0;color:var(--muted);font-size:13px}
 .wuadd{display:flex;align-items:center;gap:6px;margin:6px 0 4px;padding:8px 4px;color:var(--accent);font-weight:600;font-size:15px}
 .wuadd svg{width:18px;height:18px}
 .stats{display:grid;grid-template-columns:1fr 1fr;gap:8px}
@@ -1368,7 +1374,11 @@ function viewWorkout(){
   // Warm-up: a mini exercise above the real one. Blank boxes (last time's warm-up shows as grey hints), + Add set,
   // and none of it counts toward progress, records, set totals or prompts.
   const wuCard=(x,ei)=>{if(!x.wu||x.ivl)return '';const ph=lastWu(s,x.exId),nx=x.wu.findIndex(q=>!q.done);
-    let o='<section class="ex wu" data-ei="'+ei+'"><div class="ex-h"><div class="grow"><h3>'+esc(ex(x.exId).name)+' <span class="wut">Warm-up</span></h3><p>Doesn’t count toward progress</p></div></div><div class="cols"><span></span><span>Weight</span><span>Reps</span><span></span><span>Log</span></div>';
+    // Banner on top: tap to collapse or expand (x.wuc, saved with the workout). Collapsed shows just the banner.
+    const nd=x.wu.filter(q=>q.done).length,col=!!x.wuc;
+    let o='<section class="ex wu'+(col?' col':'')+'" data-ei="'+ei+'"><button class="wubar" data-act="wutog" aria-expanded="'+!col+'"><span class="wut">Warm-up</span><span class="wun">'+esc(ex(x.exId).name)+'</span><span class="wuc num">'+nd+'/'+x.wu.length+'</span><span class="wuchev">'+I.chev+'</span></button>';
+    if(col)return o+'</section>';
+    o+='<p class="wunote">Doesn’t count toward progress</p><div class="cols"><span></span><span>Weight</span><span>Reps</span><span></span><span>Log</span></div>';
     x.wu.forEach((t,wi)=>{const p=ph[wi]||{},sl=!t.done&&wi===nx?plateText(x,t.w):'';
       o+='<div class="set wus'+(t.done?' done':'')+'" data-ei="'+ei+'" data-wi="'+wi+'"><button class="ib" data-act="wurm" aria-label="Remove warm-up set '+(wi+1)+'">'+I.x+'</button>'
         +'<input inputmode="decimal" enterkeyhint="done" data-chg="wuw" value="'+fmt(t.w)+'" placeholder="'+(p.w!=null?fmt(p.w):'–')+'" aria-label="Warm-up weight">'
@@ -2237,6 +2247,7 @@ wulog(el){const s=curSession(),x=s.exs[ctx(el).ei],wi=+el.closest('[data-wi]').d
   if(t.w==null||t.r==null){const p=lastWu(s,x.exId)[wi];if(p){if(t.w==null&&p.w!=null)t.w=p.w;if(t.r==null)t.r=p.r}}   // empty boxes take last time's grey hint
   if(!(t.r>0)){toast('Enter the reps');return}
   t.done=true;t.at=Date.now();if(!s.date)s.date=today();delete s.skipped;fireworks('set');commit(s);render()},
+wutog(el){const s=curSession(),x=s.exs[ctx(el).ei];if(x.wuc)delete x.wuc;else x.wuc=1;commit(s);render()},
 xwu(el){const s=curSession();if(el&&el.closest('[data-ei]'))ui.ei=ctx(el).ei;const x=s.exs[ui.ei];
   if(x.wu){if(x.wu.some(t=>t.done)){toast('Untick the warm-up sets first');return}delete x.wu}else x.wu=[{w:null,r:null,done:false}];commit(s);closeSheet();render()},
 summary(){sumSheet(curSession(),meso())},
