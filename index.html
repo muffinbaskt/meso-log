@@ -259,6 +259,7 @@ textarea.in{height:auto;min-height:90px;padding:10px 12px}
 .fchip.on{border-color:var(--accent);background:var(--accent-soft)}
 .fchip.on::after{border-color:var(--accent);background:var(--accent);box-shadow:inset 0 0 0 3px var(--surface2)}
 .fsw{display:flex;align-items:center;gap:14px;width:100%;text-align:left;margin-top:14px}
+.card>.fsw:first-child{margin-top:0}
 .fsw b{display:block;font-size:17px;font-weight:600}.fsw small{display:block;color:var(--muted);font-size:14px;margin-top:2px}
 .fsw>i{margin-left:auto;flex:none;width:46px;height:28px;border-radius:14px;background:var(--surface2);border:1px solid var(--line);position:relative;transition:background .15s}
 .fsw>i::after{content:'';position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:var(--muted);transition:transform .15s}
@@ -1471,6 +1472,7 @@ function viewMore(){
   h+='<button class="li" data-act="tour"><div><b>How to use this app</b><small>A one-minute walkthrough, and a practice workout</small></div><span class="chev">'+I.chev+'</span></button>';
   h+='<button class="li" data-act="subprog"><div><b>Progress</b><small>Strength trends and weekly sets per muscle</small></div><span class="chev">'+I.chev+'</span></button>';
   h+='<div class="sec">Settings</div><div class="card" style="margin-top:0"><div class="two"><div class="field" style="margin:0"><label for="s_unit">Weight unit</label><select id="s_unit" class="in" data-chg="unit"><option value="lb"'+(unit()==='lb'?' selected':'')+'>lb</option><option value="kg"'+(unit()==='kg'?' selected':'')+'>kg</option></select></div><div class="field" style="margin:0"><label for="s_bw">Bodyweight</label><input id="s_bw" class="in" inputmode="decimal" data-chg="bw" value="'+fmt(S.prefs.bw)+'"></div></div><div class="two" style="margin-top:12px"><div class="field" style="margin:0"><label for="s_bar">Bar weight</label><input id="s_bar" class="in" inputmode="decimal" data-chg="bar" value="'+fmt(S.prefs.bar)+'"></div><div class="field" style="margin:0"><label for="s_bl">Barbell entry</label><select id="s_bl" class="in" data-chg="barload"><option value="total"'+(S.prefs.barLoad!=='side'?' selected':'')+'>Total weight</option><option value="side"'+(S.prefs.barLoad==='side'?' selected':'')+'>One end only</option></select></div></div><p>Barbell entry is how you type weight on barbell exercises. One end only leaves out the bar and the other end, and the app adds them back for progression. You can override it per exercise from the exercise menu. Changing the unit converts every weight you have entered.</p></div>';
+  h+='<div class="card" style="margin-top:10px">'+soundSw()+'</div>';
   h+=soreStatus();
   h+=accountCard();
   h+='<div class="sec">Backup</div><div class="card" style="margin-top:0"><p id="status"></p><div class="acts"><button class="btn" data-act="export">Export backup</button><button class="btn" data-act="csv">Export spreadsheet (CSV)</button><label class="btn" for="imp" style="cursor:pointer">Import backup</label><input id="imp" type="file" accept=".json,application/json" hidden data-chg="import"></div></div>';
@@ -1889,7 +1891,12 @@ const REST={end:0,iv:null,ctx:null,wl:null,said:false};
 const restPrefs=()=>{const r=S.prefs.rest||{};return {on:!!r.on,secs:r.secs>0?r.secs:120}};
 const mmss=n=>Math.floor(n/60)+':'+String(n%60).padStart(2,'0');
 function restBtn(){const r=restPrefs();return '<button class="ib'+(r.on?' on':'')+'" data-act="restopen" aria-label="Rest timer'+(r.on?' (on)':' (off)')+'">'+I.timer+'</button>'}
-function restAudio(){try{const A=window.AudioContext||window.webkitAudioContext;if(!A)return null;if(!REST.ctx||REST.ctx.state==='closed')REST.ctx=new A();if(REST.ctx.state==='suspended')REST.ctx.resume();return REST.ctx}catch(e){return null}}
+/* Sounds switch (S.prefs.sound, on unless false): off silences the rest voice and the fireworks. With sound off the
+   rest timer vibrates instead where the phone allows it (Android; iPhone browsers can't vibrate). */
+const soundOn=()=>S.prefs.sound!==false;
+const buzz=p=>{try{if(navigator.vibrate)navigator.vibrate(p)}catch(e){}};
+const soundSw=()=>'<button class="fsw'+(soundOn()?' on':'')+'" data-act="soundonoff" role="switch" aria-checked="'+soundOn()+'"><span><b>Sounds</b><small>The rest timer voice and the fireworks. Off, the rest timer vibrates instead (Android only).</small></span><i></i></button>';
+function restAudio(){if(!soundOn())return null;try{const A=window.AudioContext||window.webkitAudioContext;if(!A)return null;if(!REST.ctx||REST.ctx.state==='closed')REST.ctx=new A();if(REST.ctx.state==='suspended')REST.ctx.resume();return REST.ctx}catch(e){return null}}
 function restStart(){
   const r=restPrefs();if(!r.on)return;restAudio();   // inside the tap, so the browser lets it play later
   REST.end=Date.now()+r.secs*1000;REST.said=r.secs<=20;$('#restpill').hidden=false;pillPlace();document.body.classList.add('resting');$('#reststopb').innerHTML=I.x;
@@ -1907,11 +1914,12 @@ function restStop(){clearInterval(REST.iv);REST.iv=null;REST.end=0;$('#restpill'
   const el=$('#sheet .rrun');if(el)el.hidden=true}
 function restGo(){
   if(!matchMedia('(prefers-reduced-motion: reduce)').matches){const f=document.createElement('div');f.className='restflash';document.body.appendChild(f);setTimeout(()=>f.remove(),1500)}
+  if(!soundOn()){buzz([250,120,250,120,250]);return}
   const a=restAudio();if(!a)return;
   goVoice(a,restOut(a),a.currentTime+.02);
 }
 function restOut(a){const c=a.createDynamicsCompressor(),o=a.createGain();o.gain.value=.9;o.connect(c);c.connect(a.destination);return o}
-function restWarn(){const a=restAudio();if(a)twentyVoice(a,restOut(a),a.currentTime+.02)}
+function restWarn(){if(!soundOn()){buzz(200);return}const a=restAudio();if(a)twentyVoice(a,restOut(a),a.currentTime+.02)}
 /* Formant-synthesized "twenty seconds", same robot as "Go". Each segment: duration, formants F1-F3, voicing level,
    noise level and noise centre (fricatives and bursts). Formants glide into each segment, levels switch in 12 ms. */
 const TWENTY=[
@@ -1973,6 +1981,7 @@ const REST_PRE=[60,90,120,150,180,240,300];
 function restSheet(){const r=restPrefs(),run=REST.end>Date.now();
   sheet('<h2>Rest timer</h2>'
    +'<button class="fsw'+(r.on?' on':'')+'" data-act="restonoff" role="switch" aria-checked="'+r.on+'"><span><b>Rest timer</b><small>Starts when you log a set. At 20 seconds left a voice says “Twenty seconds”, and at zero the screen flashes green and it says “Go”.</small></span><i></i></button>'
+   +soundSw()
    +'<div class="rdur"><button data-act="restadj" data-v="-15" aria-label="15 seconds less">−15</button><b id="rsecs">'+mmss(r.secs)+'</b><button data-act="restadj" data-v="15" aria-label="15 seconds more">+15</button></div>'
    +'<div class="rpre">'+REST_PRE.map(v=>'<button class="'+(v===r.secs?'on':'')+'" data-act="restset" data-v="'+v+'">'+mmss(v)+'</button>').join('')+'</div>'
    +'<div class="rrun"'+(run?'':' hidden')+' style="text-align:center;margin-top:16px;color:var(--muted)">Resting now: <b class="rleft" style="color:var(--fg)">'+mmss(Math.max(0,Math.ceil((REST.end-Date.now())/1000)))+'</b> left</div>'
@@ -2135,7 +2144,7 @@ function hrValue(b){HR.bpm=b;const el=$('#hrchip');if(el)el.textContent=hrChipTe
 const CHEERS=['Success','Most The Good','Yay','The Best!'];
 // Firework sounds, synthesized with Web Audio (no sound files): a rising whoosh per rocket, a boom per burst with a
 // low thump, and crackles as the sparks fade. Created inside the Finish tap so the browser allows playback.
-function fwAudio(){
+function fwAudio(){if(!soundOn())return null;
   try{const A=window.AudioContext||window.webkitAudioContext;if(!A)return null;const a=new A();if(a.state==='suspended')a.resume();
     const sr=a.sampleRate,len=sr*2,buf=a.createBuffer(1,len,sr),d=buf.getChannelData(0);for(let i=0;i<len;i++)d[i]=Math.random()*2-1;
     const comp=a.createDynamicsCompressor(),out=a.createGain();out.gain.value=.55;out.connect(comp);comp.connect(a.destination);
@@ -2347,7 +2356,9 @@ restonoff(el){const r=restPrefs();r.on=!r.on;restSave(r);el.classList.toggle('on
 restadj(el){const r=restPrefs();r.secs=Math.max(15,Math.min(900,r.secs+ +el.dataset.v));restSave(r);restSheet()},
 restset(el){const r=restPrefs();r.secs=+el.dataset.v;restSave(r);restSheet()},
 pillreset(){localStorage.removeItem(PILL_KEY);pillPlace();restSheet()},
-resttest(){restAudio();restWarn();setTimeout(restGo,1600)},
+resttest(){restAudio();restWarn();setTimeout(restGo,1600);if(!soundOn())toast('Sounds are off, so it vibrates')},
+soundonoff(el){S.prefs.sound=!soundOn();if(S.prefs.sound)delete S.prefs.sound;mark('core');const on=soundOn();
+  document.querySelectorAll('[data-act=soundonoff]').forEach(b=>{b.classList.toggle('on',on);b.setAttribute('aria-checked',on)});toast(on?'Sounds on':'Sounds off')},
 reststop(){restStop();if(!$('#sheet').hidden&&$('#sheet .rdur'))restSheet()},
 restplus(){if(REST.end)REST.end+=15000;restTick()},
 nerdtap(){const n=Date.now();ui.nt=(ui.nt&&n-ui.ntl<1500?ui.nt:0)+1;ui.ntl=n;if(ui.nt<7)return;ui.nt=0;
