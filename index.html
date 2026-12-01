@@ -2156,7 +2156,7 @@ function hrValue(b){HR.bpm=b;const el=$('#hrchip');if(el)el.textContent=hrChipTe
 // Fireworks over the screen. fireworks('set',n): n rockets when set n is checked ('pr': n+3 for a record). fireworks(): the finish show, a
 // long run of bursts, one rocket that explodes into a cheer word, and a closing volley. Skipped for reduced-motion
 // users; taps pass through.
-const CHEERS=['Success','Most The Good','Yay','The Best!'];   // the broken English is on purpose (owner's joke): never correct these
+const CHEERS=['Success','Most The Good','Yay','The Best!','Very The Strong','Gains Is Here','Big Win Much','Muscle Go Up','So Lift Wow','Extreme Nice','Grow Big Yes','Most Of Wins','You Did Good!','Much Power','Gooder!','The Strongest!','Win The Most','Big Proud','Yes Very Done','Lift Champion','More Of Muscle','Best Of Good','Powerful Much','Is Good Job!'];   // the broken English is on purpose (owner's joke): never correct these
 // Firework sounds, synthesized with Web Audio (no sound files): a rising whoosh per rocket, a boom per burst with a
 // low thump, and crackles as the sparks fade. Created inside the Finish tap so the browser allows playback.
 function fwAudio(){if(!soundOn())return null;
