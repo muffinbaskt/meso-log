@@ -612,5 +612,11 @@ eq(T.platesFor(0, 'lb'), { per: [], left: 0 }, 'plates: none');
 eq([90, 95, 114, 133, 152, 171, 200].map(b => T.hrZone(b, 190)), [-1, 0, 1, 2, 3, 4, 4], 'heart rate zones by % of max');
 { const s = {}; [[100, 0], [120, 2000], [180, 4000], [181, 20000]].forEach(([b, t]) => T.addHr(s, b, t, 190));
   eq(s.hr.z, [0, 2, 0, 0, 7], 'time in zones: gap to each reading goes to its zone, capped at 5 s'); }
+// poor form holds the load
+{ const e = { lo: 8, hi: 12, inc: 5 }, lp = { tot: 100, r: 12, rir: 3 };
+  eq(T.planLoad(e, lp, 2, false, {}).w > 100, true, 'normal: 100 x 12 at 3 left steps the weight up');
+  eq(T.planLoad(e, { ...lp, hold: true }, 2, false, {}), { w: 100, r: 12 }, 'poor form: same weight, reps capped at the top of the range');
+  eq(T.planLoad(e, { tot: 100, r: 6, rir: 0, hold: true }, 2, false, {}).w < 100, true, 'poor form can still step down');
+  eq(T.planLoad({ lo: 5, hi: 15, inc: 5, bw: true }, { tot: 200, r: 8, pr: 8, ptot: 200, rir: 3, hold: true }, 2, false, { bwo: true, abw: 200 }).r, 8, 'poor form on bodyweight-only: no extra reps'); }
 console.log(ok + ' passed, ' + bad + ' failed');
 process.exit(bad ? 1 : 0);

@@ -801,7 +801,7 @@ function lastPerf(exId,m,beforeOrd){
   // drop off with fatigue are planned from what they did, not from the best set.
   const pl=t=>({pr:t.pr,prf:t.prf,ptot:t.pw!=null?T({w:t.pw}):null});   // what was planned, for the slower bodyweight rule
   const sets=pick.x.sets.map(t=>t.done&&t.w>0&&t.r>0&&(!reg.length||!t.ty)?{tot:T(t),r:t.r,...pl(t)}:null);
-  return {tot:T(best),r:best.r,...pl(best),rir:rirFor(pick.mm,pick.s.wk),sets,from:{meso:pick.mm.name,quick:!!pick.mm.quick,wk:pick.s.wk,di:pick.s.di,date:pick.s.date||null,day:(pick.mm.days[pick.s.di]||{}).name||''}};
+  return {tot:T(best),r:best.r,...pl(best),rir:rirFor(pick.mm,pick.s.wk),sets,...(pick.x.form===0?{hold:true}:{}),from:{meso:pick.mm.name,quick:!!pick.mm.quick,wk:pick.s.wk,di:pick.s.di,date:pick.s.date||null,day:(pick.mm.days[pick.s.di]||{}).name||''}};
 }
 /* Latest earlier session with this exercise logged. sameDay: prefer the same workout day (o%100 is the day index),
    so an exercise done Monday and Friday takes Friday's set count from last Friday; any day is the fallback. */
@@ -864,12 +864,14 @@ function planLoad(e,lp,t,dl,mode){
   if(!lp||!(lp.tot>0)){return {w:plus?0:mode.bwo?abw:e.bw?(S.prefs.bw||null):null,r:Math.round((e.lo+e.hi)/2)}}
   if(mode.bwo){   // bodyweight only: the load is today's bodyweight, so progress is reps
     if(dl)return {w:abw,r:Math.max(1,Math.round(lp.r*0.7))};
-    const r=(est(lp)/abw-1)*30-t;return {w:abw,...fin(r)};
+    let r=(est(lp)/abw-1)*30-t;if(lp.hold)r=Math.min(r,lp.r);return {w:abw,...fin(r)};   // poor form: no extra reps
   }
   if(dl){const T=e.bw?lp.tot:lp.tot*0.75;const w=e.bw?T:Math.max(side||asst||plus?0:inc,roundTo(toW(T),inc));return {w,r:Math.max(1,Math.min(e.hi,Math.round(lp.r*(e.bw?0.7:1))))}}
   const e1=est(lp);
   let T=lp.tot,r=(e1/T-1)*30-t,n=0;
-  while(r>e.hi+0.49&&n<8&&ok(toW(T+step))){T+=step;r=(e1/T-1)*30-t;n++}
+  // Poor form last time (lp.hold): keep the load, reps stop at the top of the range; it can still step down.
+  if(lp.hold)r=Math.min(r,e.hi);
+  else while(r>e.hi+0.49&&n<8&&ok(toW(T+step))){T+=step;r=(e1/T-1)*30-t;n++}
   n=0;while(r<e.lo-1.5&&n<3&&ok(toW(T-step))){T-=step;r=(e1/T-1)*30-t;n++}
   return {w:Math.round(toW(T)*4)/4,...fin(r)};   // 0.25 grid keeps suggestions loadable after a unit switch
 }
@@ -927,11 +929,11 @@ function makeEx(m,wk,di,exId,tplSets){
   const mode=loadMode(e),p=planLoad(e,lp,t,dl,mode);
   // Per-set plans: set i follows set i from last time; a set with nothing to go on follows the nearest earlier one,
   // else the best set.
-  const ps=lp&&lp.sets?lp.sets.map(q=>q&&planLoad(e,{...q,rir:lp.rir},t,dl,mode)):[];
+  const ps=lp&&lp.sets?lp.sets.map(q=>q&&planLoad(e,{...q,rir:lp.rir,hold:lp.hold},t,dl,mode)):[];
   const planAt=i=>{const j=srcIdx(ps,i);return j<0?p:ps[j]};
   // Set types carry over to the same set position from last time.
   const types=prev?prev.x.sets.map(t=>t.ty):[];
-  return {exId,note:'',side:mode.side,bar:mode.bar,...(mode.abw!=null?{abw:mode.abw}:{}),...(mode.assist?{assist:true}:{}),...(mode.plus?{plus:true}:{}),...(mode.bwo?{bwo:true}:{}),base,planned:base,joint:null,swap,sets:Array.from({length:base},(_,i)=>{const q=planAt(i);return withType({w:q.w,r:q.r,pw:q.w,pr:q.r,...(q.rf!=null?{prf:q.rf}:{}),done:false},types[i])})};
+  return {exId,note:'',side:mode.side,bar:mode.bar,...(mode.abw!=null?{abw:mode.abw}:{}),...(mode.assist?{assist:true}:{}),...(mode.plus?{plus:true}:{}),...(mode.bwo?{bwo:true}:{}),...(lp&&lp.hold&&!dl?{hold:true}:{}),base,planned:base,joint:null,swap,sets:Array.from({length:base},(_,i)=>{const q=planAt(i);return withType({w:q.w,r:q.r,pw:q.w,pr:q.r,...(q.rf!=null?{prf:q.rf}:{}),done:false},types[i])})};
 }
 /* Recalculate plan: re-plans the unlogged sets of a session exercise from the latest history, as a fresh workout
    would. Logged sets, the set count and set types stay. Weights are converted into this exercise's own weight entry
@@ -953,6 +955,7 @@ function replanEx(m,s,x){
     if(t.w!==q.w||t.r!==q.r||t.pw!==q.w||t.pr!==q.r)n++;
     t.w=q.w;t.r=q.r;t.pw=q.w;t.pr=q.r;if(q.prf!=null)t.prf=q.prf;else delete t.prf;delete t.pr0;delete t.pb;delete t.pe1});
   if(f.swap)x.swap=true;
+  if(f.hold)x.hold=true;else delete x.hold;
   return n;
 }
 /* Behind the scenes (secret nerd menu): rebuilds why a workout looks the way it does, from the same rules.
@@ -971,10 +974,10 @@ function explainEx(m,s,x){
   const e=ex(x.exId)||{},o=ord(s),dl=isDl(m,s.wk),lp=lastPerf(x.exId,m,o),t=m.quick?(lp?lp.rir:QUICK_RIR):rirFor(m,s.wk),prev=prevWith(m,x.exId,o,true);
   const out={name:e.name||'?',ivl:!!x.ivl,t,dl,base:x.base,planned:x.planned??x.sets.length,now:x.sets.length,
     prev:prev?{wk:prev.s.wk,di:prev.s.di,date:prev.s.date||null,sets:prev.x.planned||prev.x.sets.length,joint:prev.x.joint??null}:null,
-    from:lp&&lp.from,best:lp?{tot:lp.tot,r:lp.r,rir:lp.rir}:null,abw:x.abw??null,sets:[]};
+    from:lp&&lp.from,best:lp?{tot:lp.tot,r:lp.r,rir:lp.rir}:null,hold:!!(lp&&lp.hold&&!dl),abw:x.abw??null,sets:[]};
   if(x.ivl||!lp)return out;
   const mode=loadMode(e),a=lp.sets||[];
-  x.sets.forEach((q,i)=>{const j=srcIdx(a,i),src=j<0?{tot:lp.tot,r:lp.r,pr:lp.pr,prf:lp.prf,ptot:lp.ptot}:a[j],slow=slowMode(mode),e1=slow?src.tot*(1+(slowReps(src)+(lp.rir+t)/2)/30):src.tot*(1+(src.r+lp.rir)/30),pl=planLoad(e,{...src,rir:lp.rir},t,dl,mode);
+  x.sets.forEach((q,i)=>{const j=srcIdx(a,i),src=j<0?{tot:lp.tot,r:lp.r,pr:lp.pr,prf:lp.prf,ptot:lp.ptot}:a[j],slow=slowMode(mode),e1=slow?src.tot*(1+(slowReps(src)+(lp.rir+t)/2)/30):src.tot*(1+(src.r+lp.rir)/30),pl=planLoad(e,{...src,rir:lp.rir,hold:lp.hold},t,dl,mode);
     out.sets.push({i,j,src,slow,e1:Math.round(e1*10)/10,plan:pl,pw:q.pw,pr:q.pr,done:!!q.done,w:q.w,r:q.r})});
   return out;
 }
@@ -1371,6 +1374,7 @@ function viewWorkout(){
   const head=(x,ei,tag)=>{const e=ex(x.exId);
     let o=(x.abw!=null?'<button class="bwchip" data-act="bwday">Bodyweight '+fmt(x.abw)+' '+unit()+' <span>· update</span></button>':'')+'<div class="ex-h"><div class="grow"><h3>'+(tag?'<span class="sstag">'+tag+'</span>':'')+esc(e.name)+(s.done&&!x.sets.some(t=>t.done)?'<span class="tag skip">Skipped</span>':'')+'</h3><p>'+(x.ivl?'Interval · every '+x.secs+' s · '+x.sets.length+' rounds':x.bwo?'Bodyweight':x.plus?'Bodyweight + weight · enter the added weight':esc(e.equip||'')+(x.side?' · per side + '+fmt(x.bar)+' '+unit()+' bar':'')+(x.assist?' · weight is the assistance':''))+(x.ivl?'':' · '+e.lo+'–'+e.hi+' reps')+'</p>'+(hasNote(x)?((d)=>'<button class="notechip'+(d?' due':'')+'" data-act="noteopen">'+I.note+(d?'Read note':'Note')+'</button>')(noteDue(s,ei)):'')+(!x.ivl&&!x.wu&&!s.done&&!m.practice&&!x.sets.some(t=>t.done)?'<button class="notechip" data-act="xwu">'+I.plus+'Warm-up</button>':'')+'</div><button class="ib" data-act="exhist" aria-label="History">'+I.hist+'</button><button class="ib" data-act="exmenu" aria-label="Exercise menu">'+I.kebab+'</button></div>';
     if(x.swap)o+='<div class="flag">Severe joint pain last time. Consider replacing this exercise.</div>';
+    if(x.hold&&!x.sets.some(t=>t.done))o+='<div class="flag">Same weight as last time: you rated your form Poor. Focus on clean reps.</div>';
     return o};
   // Warm-up: a mini exercise above the real one. Blank boxes (last time's warm-up shows as grey hints), + Add set,
   // and none of it counts toward progress, records, set totals or prompts.
@@ -1677,7 +1681,7 @@ function toggleSet(ei,si){
     t.done=true;t.at=Date.now();if(!s.date)s.date=today();delete s.skipped;
     if(!s.done&&x.sets.some(q=>!q.done))restStart();else restStop();   // no rest after an exercise's last set (or the workout's)
     const rec=m0.practice?null:setRec(s,x,si);
-    fireworks(rec?'pr':'set');try{hrSetDone(s,x,t)}catch(e){}
+    fireworks(rec?'pr':'set',si+1);try{hrSetDone(s,x,t)}catch(e){}
     if(si===0)matchTargets(x);
     if(first){TRK[s.key+'|'+mu]=S.track[mu];trackWorked(mu);mark('core')}
     commit(s);render();
@@ -1700,7 +1704,7 @@ function afterRemove(s,ei,mu){
   pqNext()}
 // Asked when the last set of an exercise is ticked. Muscle feedback waits in ui.pq until this closes, however it closes.
 function askForm(ei){const x=curSession().exs[ei];ui.formEi=ei;
-  sheet('<h2>Form check</h2><div class="q"><b>How was your form?</b><span>'+esc(ex(x.exId).name)+'</span><div class="opts">'+FORM_LBL.map((t,k)=>'<button class="opt'+(x.form===k?' on':'')+'" data-act="formset" data-v="'+k+'">'+t+'</button>').join('')+'</div></div>')}
+  sheet('<h2>Form check</h2><div class="q"><b>How was your form?</b><span>'+esc(ex(x.exId).name)+(meso().quick||meso().practice?'':' · Poor keeps next time’s weight the same')+'</span><div class="opts">'+FORM_LBL.map((t,k)=>'<button class="opt'+(x.form===k?' on':'')+'" data-act="formset" data-v="'+k+'">'+t+'</button>').join('')+'</div></div>')}
 function maybeSoreness(s,mu,dv){
   const m=meso(),fb=s.fb[mu]=s.fb[mu]||{};if(m.quick)return;
   if(!isDl(m,s.wk)&&fb.sor==null&&!fb.skip&&prevMuscle(m,mu,ord(s))){
@@ -2052,6 +2056,7 @@ function nerdSheet(){
       h+='<h4>'+esc(ee.name)+'</h4>';
       if(ee.ivl){h+='<p>Interval exercise: rounds follow their own plan, not these rules.</p>';return}
       const bs=ee.prev?'planned last time, '+sref(ee.prev):'from the plan’s day';
+      if(ee.hold)h+='<p>Form was Poor last time, so the weight is held (reps stop at the top of the range).</p>';
       h+='<p>Sets: start <b class="nm">'+ee.base+'</b> ('+bs+(ee.prev&&ee.prev.joint>=2?', −1 for joint pain last time':'')+(ee.dl?', halved for the recovery week':'')+') → after set change <b class="nm">'+ee.planned+'</b>'+(ee.now!==ee.planned?' → now <b class="nm">'+ee.now+'</b>':'')+'</p>';
       if(!ee.best){h+='<p>No history yet: weight empty, reps at the middle of the range ('+e.lo+'–'+e.hi+').</p>';return}
       const tl=(x.side?'total on the bar':x.plus||x.assist||x.bwo?'total load incl. bodyweight':'');
@@ -2138,7 +2143,7 @@ function hrValue(b){HR.bpm=b;const el=$('#hrchip');if(el)el.textContent=hrChipTe
   if(HR.stopAt&&now>=HR.stopAt){hrLogStop();return}
   hrPeak(b,now);
   if(addHr(L.s,b,now,hrMax())&&now-HR.saved>15000){HR.saved=now;mark('meso:'+L.m.id)}}
-// Fireworks over the screen. fireworks('set'): one rocket each time a set is checked. fireworks(): the finish show, a
+// Fireworks over the screen. fireworks('set',n): n rockets when set n is checked ('pr': n+3 for a record). fireworks(): the finish show, a
 // long run of bursts, one rocket that explodes into a cheer word, and a closing volley. Skipped for reduced-motion
 // users; taps pass through.
 const CHEERS=['Success','Most The Good','Yay','The Best!'];
@@ -2163,17 +2168,17 @@ function fwAudio(){if(!soundOn())return null;
       close(){setTimeout(()=>a.close().catch(()=>{}),2500)}}
   }catch(e){return null}
 }
-function fireworks(mode){
-  const one=mode==='set',pr=mode==='pr';
+// mode 'set': n rockets (the set number just ticked); 'pr': a record, the set number plus 3; none: the finish show.
+function fireworks(mode,n){
+  const pr=mode==='pr',one=mode==='set'||pr,k=Math.max(1,Math.min(12,(n||1)+(pr?3:0)));
   if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
   const snd=fwAudio(),pan=px=>Math.max(-.8,Math.min(.8,(px/innerWidth)*1.6-.8));
   const c=document.createElement('canvas'),x=c.getContext('2d'),dpr=Math.min(2,devicePixelRatio||1),W=innerWidth,H=innerHeight;
   c.width=W*dpr;c.height=H*dpr;c.style.cssText='position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:90';
   document.body.appendChild(c);x.scale(dpr,dpr);
-  const P=[],R=[],hues=[18,45,160,195,290,330],G=0.06,END=one||pr?0:5200,t0=performance.now();
+  const P=[],R=[],hues=[18,45,160,195,290,330],G=0.06,END=one?0:5200,t0=performance.now();
   const rk=(at,lo,span)=>R.push({at,x:W*(.15+.7*Math.random()),y:H,ty:H*(lo+span*Math.random()),h:hues[(Math.random()*hues.length)|0],up:true});
-  if(one)rk(0,.2,.25);
-  else if(pr)for(let i=0;i<4;i++)rk(i*150,.12,.3);   // a record: a quick burst of four
+  if(one)for(let i=0;i<k;i++)rk(i?i*170+Math.random()*60:0,i?.12:.2,i?.3:.25);
   else{for(let i=0;i<14;i++)rk(i*230+Math.random()*120,.15,.3);   // steady run
     for(let i=0;i<7;i++)rk(3700+i*70+Math.random()*60,.12,.25);    // closing volley
     R.push({at:900,x:W/2,y:H,ty:H*.3,h:45,up:true,word:CHEERS[(Math.random()*CHEERS.length)|0]})}
