@@ -280,13 +280,23 @@ textarea.in{height:auto;min-height:90px;padding:10px 12px}
 .menu .li.off{opacity:.4;pointer-events:none}
 .x{position:absolute;right:10px;top:10px}
 .cal{display:grid;gap:6px;margin-top:12px}
-.cal .wk{display:grid;grid-template-columns:44px repeat(var(--n),1fr);gap:6px;align-items:center}
-.cal .wk>b{font-family:var(--font-display);font-size:16px;color:var(--muted)}
-.cal button.d{height:44px;border-radius:8px;background:var(--surface2);font-family:var(--font-display);font-weight:700;font-size:16px;color:var(--muted)}
+.cal .hd,.cal .wk{display:grid;grid-template-columns:44px repeat(var(--n),1fr);gap:6px;align-items:center}
+.cal .hd span{display:flex;flex-direction:column;align-items:center;min-width:0;text-align:center}
+.cal .hd b{font-size:13px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--fg)}
+.cal .hd small{font-size:10px;color:var(--muted);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cal .wk{padding:4px;margin:0 -4px;border-radius:10px}
+.cal .wk.cur{background:var(--accent-soft)}
+.cal .wk>b{font-family:var(--font-display);font-size:14px;color:var(--muted)}
+.cal .wk.cur>b{color:var(--accent)}
+.cal .wk.rec>b{color:var(--warn)}
+.cal button.d{height:40px;border-radius:8px;background:var(--surface2);font-weight:700;font-size:16px;color:var(--ok-ink)}
 .cal button.d.part{box-shadow:inset 0 0 0 2px var(--ok)}
-.cal button.d.full{background:var(--ok);color:var(--ok-ink)}
-.cal button.d.skip{background:transparent;box-shadow:inset 0 0 0 1.5px var(--line);border:1.5px dashed var(--dim);color:var(--dim);text-decoration:line-through}
-.cal button.d.now{outline:2px solid var(--accent);outline-offset:1px;color:var(--fg)}
+.cal button.d.full{background:var(--ok)}
+.cal button.d.skip{background:transparent;border:1.5px dashed var(--dim)}
+.cal button.d.now{outline:2px solid var(--accent);outline-offset:1px}
+.cleg{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:12px;font-size:13px;color:var(--muted)}
+.cleg i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-1px;background:var(--surface2)}
+.cleg i.full{background:var(--ok)}.cleg i.part{box-shadow:inset 0 0 0 2px var(--ok)}.cleg i.skip{background:transparent;border:1.5px dashed var(--dim)}.cleg i.now{outline:2px solid var(--accent)}
 
 /* charts */
 .chartwrap{position:relative;margin-top:10px}
@@ -2146,7 +2156,7 @@ function hrValue(b){HR.bpm=b;const el=$('#hrchip');if(el)el.textContent=hrChipTe
 // Fireworks over the screen. fireworks('set',n): n rockets when set n is checked ('pr': n+3 for a record). fireworks(): the finish show, a
 // long run of bursts, one rocket that explodes into a cheer word, and a closing volley. Skipped for reduced-motion
 // users; taps pass through.
-const CHEERS=['Success','Most The Good','Yay','The Best!'];
+const CHEERS=['Success','Most The Good','Yay','The Best!'];   // the broken English is on purpose (owner's joke): never correct these
 // Firework sounds, synthesized with Web Audio (no sound files): a rising whoosh per rocket, a boom per burst with a
 // low thump, and crackles as the sparks fade. Created inside the Finish tap so the browser allows playback.
 function fwAudio(){if(!soundOn())return null;
@@ -2179,23 +2189,32 @@ function fireworks(mode,n){
   const P=[],R=[],hues=[18,45,160,195,290,330],G=0.06,END=one?0:5200,t0=performance.now();
   const rk=(at,lo,span)=>R.push({at,x:W*(.15+.7*Math.random()),y:H,ty:H*(lo+span*Math.random()),h:hues[(Math.random()*hues.length)|0],up:true});
   if(one)for(let i=0;i<k;i++)rk(i?i*170+Math.random()*60:0,i?.12:.2,i?.3:.25);
+  if(pr)R.push({at:350,x:W/2,y:H,ty:H*.34,h:45,up:true,trophy:1});   // a record: one gold rocket bursts into a trophy
   else{for(let i=0;i<14;i++)rk(i*230+Math.random()*120,.15,.3);   // steady run
     for(let i=0;i<7;i++)rk(3700+i*70+Math.random()*60,.12,.25);    // closing volley
     R.push({at:900,x:W/2,y:H,ty:H*.3,h:45,up:true,word:CHEERS[(Math.random()*CHEERS.length)|0]})}
   function boom(r){const n=46;for(let i=0;i<n;i++){const a=i/n*Math.PI*2,v=2+Math.random()*2.6;P.push({x:r.x,y:r.y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,l:1,h:r.h+Math.random()*30-15})}}
   // Word burst: sample the word's pixels, then each spark flies from the burst point to its spot, holds, and falls away.
+  // Trophy outline for a record, drawn white on the offscreen canvas: cup, two handles, stem and a two-step base.
+  function trophy(o,cx,cy,z){o.fillStyle=o.strokeStyle='#fff';const y=cy-z*.42;
+    o.beginPath();o.moveTo(cx-z*.32,y);o.lineTo(cx+z*.32,y);o.quadraticCurveTo(cx+z*.31,cy+z*.04,cx,cy+z*.1);o.quadraticCurveTo(cx-z*.31,cy+z*.04,cx-z*.32,y);o.fill();
+    o.lineWidth=z*.07;o.beginPath();o.arc(cx-z*.3,cy-z*.24,z*.13,Math.PI*.5,Math.PI*1.5);o.stroke();o.beginPath();o.arc(cx+z*.3,cy-z*.24,z*.13,-Math.PI*.5,Math.PI*.5);o.stroke();
+    o.fillRect(cx-z*.05,cy+z*.08,z*.1,z*.16);o.fillRect(cx-z*.2,cy+z*.23,z*.4,z*.08);o.fillRect(cx-z*.27,cy+z*.31,z*.54,z*.1)}
   function wordBoom(r,now){
     const o=document.createElement('canvas').getContext('2d'),font=getComputedStyle(document.documentElement).getPropertyValue('--font-display')||'sans-serif';
-    let fs=150;o.font='800 '+fs+'px '+font;fs=Math.min(fs,Math.floor(fs*W*.88/o.measureText(r.word).width));
-    const ow=Math.ceil(W),oh=Math.ceil(fs*1.4);o.canvas.width=ow;o.canvas.height=oh;
-    o.font='800 '+fs+'px '+font;o.textAlign='center';o.textBaseline='middle';o.fillStyle='#fff';o.fillText(r.word,ow/2,oh/2);
-    const d=o.getImageData(0,0,ow,oh).data,st=Math.max(3,Math.round(fs/18)),wh=hues[(Math.random()*hues.length)|0];
+    let fs=150,ow=Math.ceil(W),oh,st,wh;
+    if(r.trophy){const z=Math.min(W*.6,280);oh=Math.ceil(z*1.05);o.canvas.width=ow;o.canvas.height=oh;trophy(o,ow/2,oh*.5,z);st=Math.max(3,Math.round(z/40));wh=45}
+    else{o.font='800 '+fs+'px '+font;fs=Math.min(fs,Math.floor(fs*W*.88/o.measureText(r.word).width));
+      oh=Math.ceil(fs*1.4);o.canvas.width=ow;o.canvas.height=oh;
+      o.font='800 '+fs+'px '+font;o.textAlign='center';o.textBaseline='middle';o.fillStyle='#fff';o.fillText(r.word,ow/2,oh/2);
+      st=Math.max(3,Math.round(fs/18));wh=hues[(Math.random()*hues.length)|0]}
+    const d=o.getImageData(0,0,ow,oh).data;
     for(let py=0;py<oh;py+=st)for(let px=0;px<ow;px+=st)if(d[(py*ow+px)*4+3]>128)
       P.push({word:1,sx:r.x,sy:r.y,tx:px,ty:r.y-oh/2+py,b:now,x:r.x,y:r.y,vx:0,vy:0,l:1,s:Math.max(1.4,st*.5),h:wh+Math.random()*16-8});   // one colour per word keeps it readable
     boom({x:r.x,y:r.y,h:r.h});
   }
   (function frame(now){const t=now-t0;x.clearRect(0,0,W,H);
-    for(const r of R){if(t<r.at||!r.up)continue;if(!r.go){r.go=1;snd&&snd.whoosh(pan(r.x))}r.y-=(r.y-r.ty)*0.09+2;x.fillStyle='hsl('+r.h+' 90% 70%)';x.fillRect(r.x-1.5,r.y,3,8);if(r.y-r.ty<6){r.up=false;snd&&snd.boom(pan(r.x),!!r.word);r.word?wordBoom(r,now):boom(r)}}
+    for(const r of R){if(t<r.at||!r.up)continue;if(!r.go){r.go=1;snd&&snd.whoosh(pan(r.x))}r.y-=(r.y-r.ty)*0.09+2;x.fillStyle='hsl('+r.h+' 90% 70%)';x.fillRect(r.x-1.5,r.y,3,8);if(r.y-r.ty<6){r.up=false;snd&&snd.boom(pan(r.x),!!(r.word||r.trophy));r.word||r.trophy?wordBoom(r,now):boom(r)}}
     for(const q of P){
       if(q.word){const a=now-q.b;
         if(a<650){const e=1-Math.pow(1-a/650,3);q.x=q.sx+(q.tx-q.sx)*e;q.y=q.sy+(q.ty-q.sy)*e}
@@ -2337,9 +2356,9 @@ exhist(el){const x=curSession().exs[ctx(el).ei];if(x.ivl){ivlHist(x.exId);return
   sheet('<h2>'+esc(ex(x.exId).name)+'</h2>'+(h.length?'<div class="hist">'+h.map(r=>'<div class="h"><b>'+esc(r.date)+'</b> <small>'+esc(r.meso)+(r.quick?'':' · week '+r.wk+histDay(r))+(r.bw>0?' · bodyweight '+fmt(r.bw)+' '+unit():'')+esc(formTag(r.form))+'</small><div class="num">'+r.sets.map(t=>fmt(t.w)+(t.side?'/end':'')+' × '+t.r+(t.hp?' ♥'+t.hp:'')).join('  ·  ')+'</div></div>').join('')+'</div>':'<div class="empty">No logged sets yet.</div>'))},
 exchart(el){const x=curSession().exs[ctx(el).ei];ui.chart=null;const c=lineChart(chartPts(x.exId));sheet('<h2>'+esc(ex(x.exId).name)+'</h2>'+c+'<p style="color:var(--muted);font-size:14px">Estimated one-rep max from your best set each session, in '+unit()+'. Touch the line for details.</p>');bindChart()},
 /* session */
-cal(){const m=meso(),n=m.days.length;let h='<h2>Pick a day</h2><div class="cal" style="--n:'+n+'">';
-  for(let wk=1;wk<=m.weeks;wk++){h+='<div class="wk"><b>Wk '+wk+(wk===m.weeks?' D':'')+'</b>';for(let di=0;di<n;di++){const s=m.sessions[wk+'-'+di],c=s?sessCounts(s):{d:0,t:1};const cl=s&&s.skipped?'skip':(s&&s.done)?'full':(c.d?'part':'');h+='<button class="d '+cl+(wk===ui.wk&&di===ui.di?' now':'')+'" data-act="goto" data-wk="'+wk+'" data-di="'+di+'">'+(di+1)+'</button>'}h+='</div>'}
-  sheet(h+'</div><p style="color:var(--muted);font-size:14px;margin-top:12px">Filled green is finished, dashed is skipped. The last week is the recovery week.</p>')},
+cal(){const m=meso(),n=m.days.length;let h='<h2>Pick a day</h2><div class="cal" style="--n:'+n+'"><div class="hd"><span></span>'+m.days.map((d,i)=>'<span><b>'+esc(WD[d.weekday].slice(0,3))+'</b><small>'+esc(d.name)+'</small></span>').join('')+'</div>';
+  for(let wk=1;wk<=m.weeks;wk++){const dl=wk===m.weeks;h+='<div class="wk'+(wk===ui.wk?' cur':'')+(dl?' rec':'')+'"><b>'+(dl?'Rec.':'Wk '+wk)+'</b>';for(let di=0;di<n;di++){const s=m.sessions[wk+'-'+di],c=s?sessCounts(s):{d:0,t:1};const cl=s&&s.skipped?'skip':(s&&s.done)?'full':(c.d?'part':'');h+='<button class="d '+cl+(wk===ui.wk&&di===ui.di?' now':'')+'" data-act="goto" data-wk="'+wk+'" data-di="'+di+'">'+(s&&s.done&&!s.skipped?'✓':'')+'</button>'}h+='</div>'}
+  sheet(h+'</div><div class="cleg"><span><i class="full"></i>Done</span><span><i class="part"></i>Started</span><span><i class="skip"></i>Skipped</span><span><i class="now"></i>Selected</span></div><p style="color:var(--muted);font-size:14px;margin-top:8px">Each row is a week. The last row is the recovery week.</p>')},
 goto(el){ui.wk=+el.dataset.wk;ui.di=+el.dataset.di;ui.tmp=null;closeSheet();render();window.scrollTo(0,0)},
 hrmenu(){hrSheet()},
 practice(){practiceStart()},
