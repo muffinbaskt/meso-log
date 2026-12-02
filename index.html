@@ -2188,8 +2188,8 @@ function fireworks(mode,n){
   document.body.appendChild(c);x.scale(dpr,dpr);
   const P=[],R=[],hues=[18,45,160,195,290,330],G=0.06,END=one?0:5200,t0=performance.now();
   const rk=(at,lo,span)=>R.push({at,x:W*(.15+.7*Math.random()),y:H,ty:H*(lo+span*Math.random()),h:hues[(Math.random()*hues.length)|0],up:true});
-  if(one)for(let i=0;i<k;i++)rk(i?i*170+Math.random()*60:0,i?.12:.2,i?.3:.25);
-  if(pr)R.push({at:350,x:W/2,y:H,ty:H*.34,h:45,up:true,trophy:1});   // a record: one gold rocket bursts into a trophy
+  if(one){for(let i=0;i<k;i++)rk(i?i*170+Math.random()*60:0,i?.12:.2,i?.3:.25);
+    if(pr)R.push({at:350,x:W/2,y:H,ty:H*.34,h:45,up:true,trophy:1})}   // a record: one gold rocket bursts into a trophy
   else{for(let i=0;i<14;i++)rk(i*230+Math.random()*120,.15,.3);   // steady run
     for(let i=0;i<7;i++)rk(3700+i*70+Math.random()*60,.12,.25);    // closing volley
     R.push({at:900,x:W/2,y:H,ty:H*.3,h:45,up:true,word:CHEERS[(Math.random()*CHEERS.length)|0]})}
