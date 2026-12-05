@@ -97,6 +97,7 @@ eq(T.totOf({ side: true, lm: true, bar: 45 }, 60), 105, 'landmine total = bar + 
 const mL = { side: true, lm: true, bar: 45 };
 const lL = T.planLoad({ ...e, inc: 5 }, { tot: 105, r: 12, rir: 1 }, 0, false, mL);
 eq(lL.w, 62.5, 'landmine step adds 2.5 to the end');
+eq(T.planLoad({ ...e, inc: 5 }, { tot: 102.5, r: 10, rir: 3 }, 2, false, mS).w % 2.5, 0, 'one end snaps to 2.5 (no 28.75)');
 eq(T.loadMode({ ...bench, load: 'lm', bar: 45 }), { side: true, bar: 45, lm: true }, 'landmine load mode');
 // weighted bodyweight: added weight snaps to the step when bodyweight drifted
 { const ePl = { lo: 8, hi: 12, inc: 5, bw: true, plus: true };

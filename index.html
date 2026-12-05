@@ -850,8 +850,9 @@ const loadMode=e=>{
 const ends=x=>x.lm?1:2;
 /* Switching an exercise between one end and landmine: the numbers typed were the plates on that end either way, so
    every session exercise entered as one end (history included) is re-read with the new count; weights stay as typed. */
-function setLandmine(exId,on){for(const m of S.mesos)for(const z of Object.values(m.sessions))for(const y of z.exs)
-  if(y.exId===exId&&y.side){if(on)y.lm=true;else delete y.lm}}
+function setLandmine(exId,on){for(const m of S.mesos){let ch=false;for(const z of Object.values(m.sessions))for(const y of z.exs)
+  if(y.exId===exId&&y.side&&!!y.lm!==!!on){if(on)y.lm=true;else delete y.lm;ch=true}
+  if(ch&&typeof mark==='function')mark('meso:'+m.id)}}   // each changed plan must sync, or the account keeps the old reading
 const totOf=(x,w)=>x.assist?Math.max(0,(x.abw||0)-w):x.plus?(x.abw||0)+w:x.side?(x.bar||0)+ends(x)*w:w;   // assisted: load moved = bodyweight - assistance
 // Compares a logged set's estimated 1RM (on total weight) with the planned set's: 'up', 'down', or null when equal.
 // Week 1 has no real expectation yet, and a set with no planned weight has nothing to compare against.
@@ -891,8 +892,9 @@ function planLoad(e,lp,t,dl,mode){
   n=0;while(r<e.lo-1.5&&n<3&&ok(toW(T-step))){T-=step;r=(e1/T-1)*30-t;n++}
   // Added weight / assistance: snap to the weight step. Bodyweight drifts (215 -> 212), so last time's total minus
   // today's bodyweight is rarely loadable (40 added became 43). Reps follow the snapped total.
-  if(plus||asst){const w=toW(T),w2=Math.max(0,roundTo(w,inc));
-    if(Math.abs(w2-w)>1e-6&&(!asst||abw-w2>0)){T=asst?abw-w2:abw+w2;r=(e1/T-1)*30-t;if(lp.hold)r=Math.min(r,e.hi)}}
+  // One end: snap to half the step (28.75 a end is not loadable).
+  if(plus||asst||side){const g=side?inc/2:inc,w=toW(T),w2=Math.max(0,roundTo(w,g));
+    if(Math.abs(w2-w)>1e-6&&(!asst||abw-w2>0)){T=asst?abw-w2:plus?abw+w2:bar+ends(mode)*w2;r=(e1/T-1)*30-t;if(lp.hold)r=Math.min(r,e.hi)}}
   return {w:Math.round(toW(T)*4)/4,...fin(r)};   // 0.25 grid keeps suggestions loadable after a unit switch
 }
 /* Set change for a muscle from soreness (this session's prompt) plus last session's pump and volume ratings. */
