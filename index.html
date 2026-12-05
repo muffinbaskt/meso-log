@@ -2285,7 +2285,7 @@ ldsave(){const s=curSession(),x=s.exs[ui.ei],e=ex(x.exId),b=num($('#f_bar').valu
   // one end <-> landmine: the typed numbers were the plates on that end either way, so they stay; else keep the total
   const cv=w=>{if(w==null)return w;if(oS&&nS&&oB===nB)return w;const T=oS?oB+(oL?1:2)*w:w;return Math.max(0,Math.round((nS?(T-nB)/(nL?1:2):T)*100)/100)};
   x.sets.forEach(t=>{t.w=cv(t.w);t.pw=cv(t.pw)});x.side=nS;x.bar=nB;if(nL)x.lm=true;else delete x.lm;
-  const wasLm=e.load==='lm';e.load=v==='total'?'total':v;if(nS)e.bar=nB;if(wasLm!==nL)setLandmine(e.id,nL);
+  const wasLm=e.load==='lm';e.load=v==='total'?'total':v;if(nS)e.bar=nB;if(nS||wasLm)setLandmine(e.id,nL);
   mark('core');commit(s);closeSheet();render();toast(nL?'Landmine: total is the bar plus one end.':nS?'Entering one end. Total is bar plus both ends.':'Entering total weight.')},
 tab(el){if(PRAC)practiceEnd();ui.tab=el.dataset.v;ui.sub=null;ui.tpl=null;render();window.scrollTo(0,0)},
 log(el){const c=ctx(el);toggleSet(c.ei,c.si)},
@@ -2480,7 +2480,7 @@ exsave(el){const name=$('#f_name').value.trim();if(!name){toast('Give it a name'
   const kind=eqI?String(eqI[2]||0):e0?(e0.assist?'2':e0.plus?'3':e0.bw?'1':'0'):'0';
   if(eqSel==='custom'&&!$('#f_eq').value.trim()){toast('Name the equipment');return}
   const d={name,muscle:$('#f_mu').value,equip:eqSel==='custom'?$('#f_eq').value.trim():eqSel,lo,hi,inc,ivl:$('#f_ty').value==='ivl'?{rounds:Math.max(1,parseInt($('#f_ivn').value)||10),reps:Math.max(1,parseInt($('#f_ivp').value)||10),secs:Math.max(5,parseInt($('#f_ivs').value)||60)}:undefined,bw:['1','3'].includes(kind),plus:kind==='3',assist:kind==='2',load:hasBar(eqSel)?$('#f_ld').value:'default',bar:hasBar(eqSel)?num($('#f_bar').value)||0:0};   // no bar: clear any old setting
-  if(!d.ivl)delete d.ivl;if(el.dataset.id){const e0=ex(el.dataset.id),wasLm=e0.load==='lm';if(!d.ivl)delete e0.ivl;Object.assign(e0,d);if(wasLm!==(d.load==='lm'))setLandmine(e0.id,d.load==='lm')}else{let id=idOf(name);while(ex(id))id+='-'+rid().slice(0,3);S.exercises.push({id,...d});var newId=id}
+  if(!d.ivl)delete d.ivl;if(el.dataset.id){const e0=ex(el.dataset.id),wasLm=e0.load==='lm';if(!d.ivl)delete e0.ivl;Object.assign(e0,d);if(wasLm||d.load==='lm'||d.load==='side')setLandmine(e0.id,d.load==='lm');ui.tmp=null}else{let id=idOf(name);while(ex(id))id+='-'+rid().slice(0,3);S.exercises.push({id,...d});var newId=id}
   const pn=ui.pickNew;mark('core');closeSheet();render();
   if(pn&&newId){ui.pick=pn;ACT.pickex({dataset:{id:newId}})}},   // made from the picker: carry on adding it
 exdel(el){const id=el.dataset.id;if(S.templates.some(t=>t.days.some(d=>d.items.some(i=>i.exId===id)))){toast('Remove it from your templates first');return}
