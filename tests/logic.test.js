@@ -92,6 +92,18 @@ eq(bS.w, 27.5, 'one end goes 25 -> 27.5');
 const dS = T.planLoad({ ...e, inc: 5 }, { tot: 145, r: 10, rir: 1 }, 5, true, mS);
 eq(dS.w >= 0, true, 'per-end deload never negative');
 eq(T.e1rm(T.totOf({ side: true, bar: 45 }, 25), 10) > T.e1rm(25, 10) * 3, true, 'one end read as total would understate strength');
+// landmine: only one end loaded
+eq(T.totOf({ side: true, lm: true, bar: 45 }, 60), 105, 'landmine total = bar + one end');
+const mL = { side: true, lm: true, bar: 45 };
+const lL = T.planLoad({ ...e, inc: 5 }, { tot: 105, r: 12, rir: 1 }, 0, false, mL);
+eq(lL.w, 62.5, 'landmine step adds 2.5 to the end');
+eq(T.loadMode({ ...bench, load: 'lm', bar: 45 }), { side: true, bar: 45, lm: true }, 'landmine load mode');
+// weighted bodyweight: added weight snaps to the step when bodyweight drifted
+{ const ePl = { lo: 8, hi: 12, inc: 5, bw: true, plus: true };
+  const p1 = T.planLoad(ePl, { tot: 255, r: 9, rir: 1, pr: 9, ptot: 255 }, 0, false, { side: false, bar: 0, plus: true, abw: 212 });
+  eq(p1.w % 5, 0, 'added weight is a multiple of the step (no 43 lb)');
+  const p0 = T.planLoad(ePl, { tot: 255, r: 9, rir: 1, pr: 9, ptot: 255 }, 0, false, { side: false, bar: 0, plus: true, abw: 215 });
+  eq(p0.w, 40, 'same bodyweight keeps 40 added'); }
 
 // ---- end to end: sessions, history, next week ----
 T.S = T.seedState(); T.normalize();

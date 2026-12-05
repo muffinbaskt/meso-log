@@ -843,10 +843,16 @@ const loadMode=e=>{
   if(e.assist)return {side:false,bar:0,assist:true,abw};   // assisted machine: the entered weight is the assistance
   if(e.bw)return e.plus?{side:false,bar:0,plus:true,abw}:{side:false,bar:0,bwo:true,abw};   // plus: the entered weight is what is added to bodyweight
   const l=e.load||'default';
-  const side=l==='side'||(l==='default'&&/barbell/i.test(e.equip||'')&&(S.prefs.barLoad||'total')==='side');
-  return {side,bar:side?(e.bar>0?e.bar:(S.prefs.bar>0?S.prefs.bar:0)):0};
+  const side=l==='side'||l==='lm'||(l==='default'&&/barbell/i.test(e.equip||'')&&(S.prefs.barLoad||'total')==='side');
+  return {side,bar:side?(e.bar>0?e.bar:(S.prefs.bar>0?S.prefs.bar:0)):0,...(l==='lm'?{lm:true}:{})};
 };
-const totOf=(x,w)=>x.assist?Math.max(0,(x.abw||0)-w):x.plus?(x.abw||0)+w:x.side?(x.bar||0)+2*w:w;   // assisted: load moved = bodyweight - assistance
+/* Landmine (lm, with side): only one end is loaded, so total = bar + one end (not bar + 2 x one end). */
+const ends=x=>x.lm?1:2;
+/* Switching an exercise between one end and landmine: the numbers typed were the plates on that end either way, so
+   every session exercise entered as one end (history included) is re-read with the new count; weights stay as typed. */
+function setLandmine(exId,on){for(const m of S.mesos)for(const z of Object.values(m.sessions))for(const y of z.exs)
+  if(y.exId===exId&&y.side){if(on)y.lm=true;else delete y.lm}}
+const totOf=(x,w)=>x.assist?Math.max(0,(x.abw||0)-w):x.plus?(x.abw||0)+w:x.side?(x.bar||0)+ends(x)*w:w;   // assisted: load moved = bodyweight - assistance
 // Compares a logged set's estimated 1RM (on total weight) with the planned set's: 'up', 'down', or null when equal.
 // Week 1 has no real expectation yet, and a set with no planned weight has nothing to compare against.
 function vsPlan(x,t,wk){
@@ -867,8 +873,8 @@ function slowReps(lp){
 function planLoad(e,lp,t,dl,mode){
   mode=mode||{side:false,bar:0};
   const slow=slowMode(mode),fin=r=>slow?{r:Math.max(1,Math.floor(r+1e-6)),rf:Math.max(1,Math.round(r*100)/100)}:{r:Math.max(1,Math.round(r))};
-  const inc=e.inc||5,side=!!mode.side,bar=mode.bar||0,step=inc,asst=!!mode.assist,plus=!!mode.plus,abw=mode.abw||0;
-  const toW=T=>asst?abw-T:plus?T-abw:side?(T-bar)/2:T,ok=v=>side||asst||plus?v>=0:v>0;
+  const inc=e.inc||5,side=!!mode.side,bar=mode.bar||0,step=side&&mode.lm?inc/2:inc,asst=!!mode.assist,plus=!!mode.plus,abw=mode.abw||0;
+  const toW=T=>asst?abw-T:plus?T-abw:side?(T-bar)/ends(mode):T,ok=v=>side||asst||plus?v>=0:v>0;
   // Estimated max to plan from. Slow: at last time's load it gives slowReps + half the drop in reps left in the tank.
   function est(lp){return slow?lp.tot*(1+(slowReps(lp)+(lp.rir+t)/2)/30):lp.tot*(1+(lp.r+lp.rir)/30)}
   if(!lp||!(lp.tot>0)){return {w:plus?0:mode.bwo?abw:e.bw?(S.prefs.bw||null):null,r:Math.round((e.lo+e.hi)/2)}}
@@ -883,6 +889,10 @@ function planLoad(e,lp,t,dl,mode){
   if(lp.hold)r=Math.min(r,e.hi);
   else while(r>e.hi+0.49&&n<8&&ok(toW(T+step))){T+=step;r=(e1/T-1)*30-t;n++}
   n=0;while(r<e.lo-1.5&&n<3&&ok(toW(T-step))){T-=step;r=(e1/T-1)*30-t;n++}
+  // Added weight / assistance: snap to the weight step. Bodyweight drifts (215 -> 212), so last time's total minus
+  // today's bodyweight is rarely loadable (40 added became 43). Reps follow the snapped total.
+  if(plus||asst){const w=toW(T),w2=Math.max(0,roundTo(w,inc));
+    if(Math.abs(w2-w)>1e-6&&(!asst||abw-w2>0)){T=asst?abw-w2:abw+w2;r=(e1/T-1)*30-t;if(lp.hold)r=Math.min(r,e.hi)}}
   return {w:Math.round(toW(T)*4)/4,...fin(r)};   // 0.25 grid keeps suggestions loadable after a unit switch
 }
 /* Set change for a muscle from soreness (this session's prompt) plus last session's pump and volume ratings. */
@@ -943,7 +953,7 @@ function makeEx(m,wk,di,exId,tplSets){
   const planAt=i=>{const j=srcIdx(ps,i);return j<0?p:ps[j]};
   // Set types carry over to the same set position from last time.
   const types=prev?prev.x.sets.map(t=>t.ty):[];
-  return {exId,note:'',side:mode.side,bar:mode.bar,...(mode.abw!=null?{abw:mode.abw}:{}),...(mode.assist?{assist:true}:{}),...(mode.plus?{plus:true}:{}),...(mode.bwo?{bwo:true}:{}),...(lp&&lp.hold&&!dl?{hold:true}:{}),base,planned:base,joint:null,swap,sets:Array.from({length:base},(_,i)=>{const q=planAt(i);return withType({w:q.w,r:q.r,pw:q.w,pr:q.r,...(q.rf!=null?{prf:q.rf}:{}),done:false},types[i])})};
+  return {exId,note:'',side:mode.side,bar:mode.bar,...(mode.lm?{lm:true}:{}),...(mode.abw!=null?{abw:mode.abw}:{}),...(mode.assist?{assist:true}:{}),...(mode.plus?{plus:true}:{}),...(mode.bwo?{bwo:true}:{}),...(lp&&lp.hold&&!dl?{hold:true}:{}),base,planned:base,joint:null,swap,sets:Array.from({length:base},(_,i)=>{const q=planAt(i);return withType({w:q.w,r:q.r,pw:q.w,pr:q.r,...(q.rf!=null?{prf:q.rf}:{}),done:false},types[i])})};
 }
 /* Recalculate plan: re-plans the unlogged sets of a session exercise from the latest history, as a fresh workout
    would. Logged sets, the set count and set types stay. Weights are converted into this exercise's own weight entry
@@ -951,7 +961,7 @@ function makeEx(m,wk,di,exId,tplSets){
 // Fresh plan for set position i of a session exercise, in that exercise's own weight entry. f = a makeEx result to reuse.
 function planSet(m,s,x,i,f){
   f=f||makeEx(m,s.wk,s.di,x.exId,Math.max(i+1,x.sets.length));if(x.ivl||!f.sets.length)return null;
-  const q=f.sets[Math.min(i,f.sets.length-1)],toEntered=T=>x.assist?(x.abw||0)-T:x.plus?T-(x.abw||0):x.side?(T-(x.bar||0))/2:T;
+  const q=f.sets[Math.min(i,f.sets.length-1)],toEntered=T=>x.assist?(x.abw||0)-T:x.plus?T-(x.abw||0):x.side?(T-(x.bar||0))/ends(x):T;
   return {w:q.w==null?null:x.bwo?x.abw:Math.round(toEntered(totOf(f,q.w))*4)/4,r:q.r,prf:q.prf};
 }
 // Planner for sets added to x (soreness/volume changes, Add set): each new set gets its own position's plan.
@@ -1382,7 +1392,7 @@ function viewWorkout(){
   h+='<div class="gut">'+(m.practice?'':soreBanner())+'<div class="chips">'+(m.practice?'<span class="chip hot">Practice: tap ✓ to log a set</span>':m.quick?'<span class="chip">Weights start from your last logged set</span>':'')+(m.quick?'':(dl?'<span class="chip hot">Recovery week</span>':'')+'<span class="chip hot">'+tankLabel(rir)+(rir===0.5?' · test week':'')+'</span>')+(s.done?(s.skipped?'<span class="chip">Skipped '+esc(s.date||'')+'</span>':'<button class="chip" data-act="summary">Finished '+esc(s.date||'')+' · summary</button>'):'')+(s.hr&&s.hr.n?'<span class="chip">Avg ♥ '+hrAvg(s.hr)+' · peak '+s.hr.max+'</span>':'')+'</div>'+(s.note?'<button class="nbox daynote" data-act="daynote"><small>Workout note</small><p>'+esc(s.note)+'</p></button>':'');
   let last=null,letter=0;
   const head=(x,ei,tag)=>{const e=ex(x.exId);
-    let o=(x.abw!=null?'<button class="bwchip" data-act="bwday">Bodyweight '+fmt(x.abw)+' '+unit()+' <span>· update</span></button>':'')+'<div class="ex-h"><div class="grow"><h3>'+(tag?'<span class="sstag">'+tag+'</span>':'')+esc(e.name)+(s.done&&!x.sets.some(t=>t.done)?'<span class="tag skip">Skipped</span>':'')+'</h3><p>'+(x.ivl?'Interval · every '+x.secs+' s · '+x.sets.length+' rounds':x.bwo?'Bodyweight':x.plus?'Bodyweight + weight · enter the added weight':esc(e.equip||'')+(x.side?' · one end + '+fmt(x.bar)+' '+unit()+' bar':'')+(x.assist?' · weight is the assistance':''))+(x.ivl?'':' · '+e.lo+'–'+e.hi+' reps')+'</p>'+(hasNote(x)?((d)=>'<button class="notechip'+(d?' due':'')+'" data-act="noteopen">'+I.note+(d?'Read note':'Note')+'</button>')(noteDue(s,ei)):'')+(!x.ivl&&!x.wu&&!s.done&&!m.practice&&!x.sets.some(t=>t.done)?'<button class="notechip" data-act="xwu">'+I.plus+'Warm-up</button>':'')+'</div><button class="ib" data-act="exhist" aria-label="History">'+I.hist+'</button><button class="ib" data-act="exmenu" aria-label="Exercise menu">'+I.kebab+'</button></div>';
+    let o=(x.abw!=null?'<button class="bwchip" data-act="bwday">Bodyweight '+fmt(x.abw)+' '+unit()+' <span>· update</span></button>':'')+'<div class="ex-h"><div class="grow"><h3>'+(tag?'<span class="sstag">'+tag+'</span>':'')+esc(e.name)+(s.done&&!x.sets.some(t=>t.done)?'<span class="tag skip">Skipped</span>':'')+'</h3><p>'+(x.ivl?'Interval · every '+x.secs+' s · '+x.sets.length+' rounds':x.bwo?'Bodyweight':x.plus?'Bodyweight + weight · enter the added weight':esc(e.equip||'')+(x.side?(x.lm?' · landmine + ':' · one end + ')+fmt(x.bar)+' '+unit()+' bar':'')+(x.assist?' · weight is the assistance':''))+(x.ivl?'':' · '+e.lo+'–'+e.hi+' reps')+'</p>'+(hasNote(x)?((d)=>'<button class="notechip'+(d?' due':'')+'" data-act="noteopen">'+I.note+(d?'Read note':'Note')+'</button>')(noteDue(s,ei)):'')+(!x.ivl&&!x.wu&&!s.done&&!m.practice&&!x.sets.some(t=>t.done)?'<button class="notechip" data-act="xwu">'+I.plus+'Warm-up</button>':'')+'</div><button class="ib" data-act="exhist" aria-label="History">'+I.hist+'</button><button class="ib" data-act="exmenu" aria-label="Exercise menu">'+I.kebab+'</button></div>';
     if(x.swap)o+='<div class="flag">Severe joint pain last time. Consider replacing this exercise.</div>';
     if(x.hold&&!x.sets.some(t=>t.done))o+='<div class="flag">Same weight as last time: you rated your form Poor. Focus on clean reps.</div>';
     return o};
@@ -1893,7 +1903,7 @@ function pkFilterSheet(){
 /* forms */
 function exForm(e){
   e=e||{id:null,name:'',muscle:'chest',equip:'',lo:8,hi:12,inc:5,bw:false};const iv=e.ivl||{rounds:10,reps:10,secs:60},eqv=!e.id&&!e.equip?'Barbell':EQUIP.some(q=>q[0]===e.equip)?e.equip:'custom';
-  sheet('<h2>'+(e.id?'Edit exercise':'New exercise')+'</h2><div class="field"><label for="f_name">Name</label><input id="f_name" class="in" value="'+esc(e.name)+'"></div><div class="field"><label for="f_ty">Type</label><select id="f_ty" class="in" data-chg="exty"><option value="sets"'+(e.ivl?'':' selected')+'>Sets</option><option value="ivl"'+(e.ivl?' selected':'')+'>Interval (every minute on the minute)</option></select></div><div id="w_ivl"'+(e.ivl?'':' hidden')+'><div class="two"><div class="field"><label for="f_ivn">Rounds</label><input id="f_ivn" class="in" inputmode="numeric" value="'+iv.rounds+'"></div><div class="field"><label for="f_ivp">Starting reps per round</label><input id="f_ivp" class="in" inputmode="numeric" value="'+iv.reps+'"></div></div><div class="field"><label for="f_ivs">Seconds per round</label><input id="f_ivs" class="in" inputmode="numeric" value="'+iv.secs+'"></div><p style="color:var(--muted);font-size:14px;margin:6px 0 0">Time stays the same. After a week where you hit every round, the last 2 more rounds get +1 rep. When every round has it, the base goes up by 1.</p></div><div class="two"><div class="field"><label for="f_mu">Muscle</label><select id="f_mu" class="in">'+MUSCLES.map(m=>'<option value="'+m.id+'"'+(m.id===e.muscle?' selected':'')+'>'+m.name+'</option>').join('')+'</select></div><div class="field"><label for="f_eqs">Equipment</label><select id="f_eqs" class="in" data-chg="exeq">'+EQUIP.map(q=>'<option value="'+esc(q[0])+'"'+(q[0]===eqv?' selected':'')+'>'+esc(q[1])+'</option>').join('')+'<option value="custom"'+(eqv==='custom'?' selected':'')+'>Custom…</option></select><input id="f_eq" class="in" placeholder="Name it, e.g. Hammer Strength" value="'+(eqv==='custom'?esc(e.equip):'')+'" style="margin-top:6px"'+(eqv==='custom'?'':' hidden')+'></div></div><div id="w_sets"'+(e.ivl?' hidden':'')+'><div class="two"><div class="field"><label for="f_lo">Rep range low</label><input id="f_lo" class="in" inputmode="numeric" value="'+e.lo+'"></div><div class="field"><label for="f_hi">Rep range high</label><input id="f_hi" class="in" inputmode="numeric" value="'+e.hi+'"></div></div><div class="two"><div class="field"><label for="f_inc">Weight step (total)</label><input id="f_inc" class="in" inputmode="decimal" value="'+e.inc+'"></div></div><div class="two" id="w_load"'+(hasBar(eqv)?'':' hidden')+'><div class="field"><label for="f_ld">Weight entry</label><select id="f_ld" class="in"><option value="default"'+(!e.load||e.load==='default'?' selected':'')+'>Use default</option><option value="total"'+(e.load==='total'?' selected':'')+'>Total weight</option><option value="side"'+(e.load==='side'?' selected':'')+'>One end only</option></select></div><div class="field"><label for="f_bar">Bar weight</label><input id="f_bar" class="in" inputmode="decimal" placeholder="Default" value="'+(e.bar>0?e.bar:'')+'"></div></div></div><div class="foot">'+(e.id?'<button class="btn bad" data-act="exdel" data-id="'+e.id+'">Delete</button>':'')+'<button class="btn" data-act="close">Cancel</button><button class="btn pri" data-act="exsave" data-id="'+(e.id||'')+'">Save</button></div>');
+  sheet('<h2>'+(e.id?'Edit exercise':'New exercise')+'</h2><div class="field"><label for="f_name">Name</label><input id="f_name" class="in" value="'+esc(e.name)+'"></div><div class="field"><label for="f_ty">Type</label><select id="f_ty" class="in" data-chg="exty"><option value="sets"'+(e.ivl?'':' selected')+'>Sets</option><option value="ivl"'+(e.ivl?' selected':'')+'>Interval (every minute on the minute)</option></select></div><div id="w_ivl"'+(e.ivl?'':' hidden')+'><div class="two"><div class="field"><label for="f_ivn">Rounds</label><input id="f_ivn" class="in" inputmode="numeric" value="'+iv.rounds+'"></div><div class="field"><label for="f_ivp">Starting reps per round</label><input id="f_ivp" class="in" inputmode="numeric" value="'+iv.reps+'"></div></div><div class="field"><label for="f_ivs">Seconds per round</label><input id="f_ivs" class="in" inputmode="numeric" value="'+iv.secs+'"></div><p style="color:var(--muted);font-size:14px;margin:6px 0 0">Time stays the same. After a week where you hit every round, the last 2 more rounds get +1 rep. When every round has it, the base goes up by 1.</p></div><div class="two"><div class="field"><label for="f_mu">Muscle</label><select id="f_mu" class="in">'+MUSCLES.map(m=>'<option value="'+m.id+'"'+(m.id===e.muscle?' selected':'')+'>'+m.name+'</option>').join('')+'</select></div><div class="field"><label for="f_eqs">Equipment</label><select id="f_eqs" class="in" data-chg="exeq">'+EQUIP.map(q=>'<option value="'+esc(q[0])+'"'+(q[0]===eqv?' selected':'')+'>'+esc(q[1])+'</option>').join('')+'<option value="custom"'+(eqv==='custom'?' selected':'')+'>Custom…</option></select><input id="f_eq" class="in" placeholder="Name it, e.g. Hammer Strength" value="'+(eqv==='custom'?esc(e.equip):'')+'" style="margin-top:6px"'+(eqv==='custom'?'':' hidden')+'></div></div><div id="w_sets"'+(e.ivl?' hidden':'')+'><div class="two"><div class="field"><label for="f_lo">Rep range low</label><input id="f_lo" class="in" inputmode="numeric" value="'+e.lo+'"></div><div class="field"><label for="f_hi">Rep range high</label><input id="f_hi" class="in" inputmode="numeric" value="'+e.hi+'"></div></div><div class="two"><div class="field"><label for="f_inc">Weight step (total)</label><input id="f_inc" class="in" inputmode="decimal" value="'+e.inc+'"></div></div><div class="two" id="w_load"'+(hasBar(eqv)?'':' hidden')+'><div class="field"><label for="f_ld">Weight entry</label><select id="f_ld" class="in"><option value="default"'+(!e.load||e.load==='default'?' selected':'')+'>Use default</option><option value="total"'+(e.load==='total'?' selected':'')+'>Total weight</option><option value="side"'+(e.load==='side'?' selected':'')+'>One end only</option><option value="lm"'+(e.load==='lm'?' selected':'')+'>Landmine (one end loaded)</option></select></div><div class="field"><label for="f_bar">Bar weight</label><input id="f_bar" class="in" inputmode="decimal" placeholder="Default" value="'+(e.bar>0?e.bar:'')+'"></div></div></div><div class="foot">'+(e.id?'<button class="btn bad" data-act="exdel" data-id="'+e.id+'">Delete</button>':'')+'<button class="btn" data-act="close">Cancel</button><button class="btn pri" data-act="exsave" data-id="'+(e.id||'')+'">Save</button></div>');
 }
 // Saves the workout as done. With nothing logged it is marked skipped; logging a set later clears that.
 // Live heart rate (Chrome on Android/desktop; iPhone browsers have no Web Bluetooth). Readings go into the open workout
@@ -2264,14 +2274,17 @@ sclater(){closeSheet()},
 scq(el){pickOpt(el);ui.sc[el.dataset.mu]=+el.dataset.v;$('#scsave').disabled=Object.keys(ui.sc).length<ui.scn},
 scsave(){const d=today();let still=0;for(const mu in ui.sc){const t=S.track[mu];if(!t)continue;const v=ui.sc[mu],sore=v===1;t.asked.push({d,sore:v>=1});t.lastAsked=d;if(sore)still++;else{t.status='healed';t.healedOn=d}}   // 2 = was sore, gone now: counts as sore, healed today
   mark('core');closeSheet();toast(still?still+' still sore. I will ask again tomorrow.':'Good. No more checks until you train those again.');render()},   // render after: a set change toast from autoSore replaces this one
-xload(){const s=curSession(),x=s.exs[ui.ei],e=ex(x.exId);if(e.bw)return;ui.ld={side:!!x.side};
-  sheet('<h2>Weight entry</h2><div class="q"><b>'+esc(e.name)+'</b><span>What number do you type in the weight box?</span><div class="opts"><button class="opt'+(x.side?'':' on')+'" data-act="ldpick" data-v="0">Total weight<br>bar and both ends</button><button class="opt'+(x.side?' on':'')+'" data-act="ldpick" data-v="1">One end only<br>bar not counted</button></div></div><div class="field"><label for="f_bar">Bar weight ('+unit()+')</label><input id="f_bar" class="in" inputmode="decimal" value="'+fmt(x.side?x.bar:(e.bar>0?e.bar:S.prefs.bar))+'"></div><p style="color:var(--muted);font-size:14px">Progress is always judged on total weight: one end, the bar, and the other end. Weights already in this workout are converted so the total stays the same, and this exercise remembers the choice.</p><div class="foot"><button class="btn" data-act="close">Cancel</button><button class="btn pri" data-act="ldsave">Save</button></div>')},
-ldpick(el){pickOpt(el);ui.ld.side=el.dataset.v==='1'},
+xload(){const s=curSession(),x=s.exs[ui.ei],e=ex(x.exId);if(e.bw)return;const cur=x.side?(x.lm?'lm':'side'):'total';ui.ld={v:cur};
+  const o=(v,a,b)=>'<button class="opt'+(cur===v?' on':'')+'" data-act="ldpick" data-v="'+v+'">'+a+'<br>'+b+'</button>';
+  sheet('<h2>Weight entry</h2><div class="q"><b>'+esc(e.name)+'</b><span>What number do you type in the weight box?</span><div class="opts">'+o('total','Total weight','bar and both ends')+o('side','One end only','both ends loaded')+o('lm','Landmine','only one end loaded')+'</div></div><div class="field"><label for="f_bar">Bar weight ('+unit()+')</label><input id="f_bar" class="in" inputmode="decimal" value="'+fmt(x.side?x.bar:(e.bar>0?e.bar:S.prefs.bar))+'"></div><p style="color:var(--muted);font-size:14px">Progress is judged on total weight: the bar plus every plate on it (one end counts twice when both ends are loaded, once on a landmine). Switching between total and one end converts the weights in this workout so the total stays the same. Switching between one end and landmine keeps the numbers you typed, and re-reads this exercise’s history the new way. The exercise remembers the choice.</p><div class="foot"><button class="btn" data-act="close">Cancel</button><button class="btn pri" data-act="ldsave">Save</button></div>')},
+ldpick(el){pickOpt(el);ui.ld.v=el.dataset.v},
 ldsave(){const s=curSession(),x=s.exs[ui.ei],e=ex(x.exId),b=num($('#f_bar').value),nb=b!=null&&b>=0?b:0;
-  const oS=!!x.side,oB=x.bar||0,nS=ui.ld.side,nB=nS?nb:0;
-  const cv=w=>{if(w==null)return w;const T=oS?oB+2*w:w;return Math.max(0,Math.round((nS?(T-nB)/2:T)*100)/100)};
-  x.sets.forEach(t=>{t.w=cv(t.w);t.pw=cv(t.pw)});x.side=nS;x.bar=nB;e.load=nS?'side':'total';if(nS)e.bar=nB;
-  mark('core');commit(s);closeSheet();render();toast(nS?'Entering one end. Total is bar plus both ends.':'Entering total weight.')},
+  const oS=!!x.side,oL=!!x.lm,oB=x.bar||0,v=ui.ld.v,nS=v!=='total',nL=v==='lm',nB=nS?nb:0;
+  // one end <-> landmine: the typed numbers were the plates on that end either way, so they stay; else keep the total
+  const cv=w=>{if(w==null)return w;if(oS&&nS&&oB===nB)return w;const T=oS?oB+(oL?1:2)*w:w;return Math.max(0,Math.round((nS?(T-nB)/(nL?1:2):T)*100)/100)};
+  x.sets.forEach(t=>{t.w=cv(t.w);t.pw=cv(t.pw)});x.side=nS;x.bar=nB;if(nL)x.lm=true;else delete x.lm;
+  const wasLm=e.load==='lm';e.load=v==='total'?'total':v;if(nS)e.bar=nB;if(wasLm!==nL)setLandmine(e.id,nL);
+  mark('core');commit(s);closeSheet();render();toast(nL?'Landmine: total is the bar plus one end.':nS?'Entering one end. Total is bar plus both ends.':'Entering total weight.')},
 tab(el){if(PRAC)practiceEnd();ui.tab=el.dataset.v;ui.sub=null;ui.tpl=null;render();window.scrollTo(0,0)},
 log(el){const c=ctx(el);toggleSet(c.ei,c.si)},
 wuadd(el){const s=curSession(),x=s.exs[ctx(el).ei];x.wu=x.wu||[];x.wu.push({w:null,r:null,done:false});commit(s);render()},
@@ -2465,7 +2478,7 @@ exsave(el){const name=$('#f_name').value.trim();if(!name){toast('Give it a name'
   const kind=eqI?String(eqI[2]||0):e0?(e0.assist?'2':e0.plus?'3':e0.bw?'1':'0'):'0';
   if(eqSel==='custom'&&!$('#f_eq').value.trim()){toast('Name the equipment');return}
   const d={name,muscle:$('#f_mu').value,equip:eqSel==='custom'?$('#f_eq').value.trim():eqSel,lo,hi,inc,ivl:$('#f_ty').value==='ivl'?{rounds:Math.max(1,parseInt($('#f_ivn').value)||10),reps:Math.max(1,parseInt($('#f_ivp').value)||10),secs:Math.max(5,parseInt($('#f_ivs').value)||60)}:undefined,bw:['1','3'].includes(kind),plus:kind==='3',assist:kind==='2',load:hasBar(eqSel)?$('#f_ld').value:'default',bar:hasBar(eqSel)?num($('#f_bar').value)||0:0};   // no bar: clear any old setting
-  if(!d.ivl)delete d.ivl;if(el.dataset.id){const e0=ex(el.dataset.id);if(!d.ivl)delete e0.ivl;Object.assign(e0,d)}else{let id=idOf(name);while(ex(id))id+='-'+rid().slice(0,3);S.exercises.push({id,...d});var newId=id}
+  if(!d.ivl)delete d.ivl;if(el.dataset.id){const e0=ex(el.dataset.id),wasLm=e0.load==='lm';if(!d.ivl)delete e0.ivl;Object.assign(e0,d);if(wasLm!==(d.load==='lm'))setLandmine(e0.id,d.load==='lm')}else{let id=idOf(name);while(ex(id))id+='-'+rid().slice(0,3);S.exercises.push({id,...d});var newId=id}
   const pn=ui.pickNew;mark('core');closeSheet();render();
   if(pn&&newId){ui.pick=pn;ACT.pickex({dataset:{id:newId}})}},   // made from the picker: carry on adding it
 exdel(el){const id=el.dataset.id;if(S.templates.some(t=>t.days.some(d=>d.items.some(i=>i.exId===id)))){toast('Remove it from your templates first');return}
