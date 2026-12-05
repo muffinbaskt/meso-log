@@ -83,12 +83,13 @@ eq(T.totOf({ side: true, bar: 45 }, 25), 95, '25 per end + 45 bar = 95');
 eq(T.totOf({ side: false }, 95), 95, 'total passes through');
 const mS = { side: true, bar: 45 };
 const pT = T.planLoad(e, { tot: 95, r: 10, rir: 3 }, 2, false, mT);
-const pS = T.planLoad({ ...e, inc: 2.5 }, { tot: 95, r: 10, rir: 3 }, 2, false, mS);
+const pS = T.planLoad({ ...e, inc: 5 }, { tot: 95, r: 10, rir: 3 }, 2, false, mS);
 eq(pT.r, pS.r, 'same reps in either mode');
 eq(pS.w, (pT.w - 45) / 2, 'same total in either mode');
-const bS = T.planLoad({ ...e, inc: 2.5 }, { tot: 95, r: 12, rir: 1 }, 0, false, mS);
-eq(45 + 2 * bS.w, 100, 'a 2.5 per-end step adds 5 total');
-const dS = T.planLoad({ ...e, inc: 2.5 }, { tot: 145, r: 10, rir: 1 }, 5, true, mS);
+const bS = T.planLoad({ ...e, inc: 5 }, { tot: 95, r: 12, rir: 1 }, 0, false, mS);
+eq(45 + 2 * bS.w, 100, 'a 5 lb step adds 5 total, 2.5 on each end');
+eq(bS.w, 27.5, 'one end goes 25 -> 27.5');
+const dS = T.planLoad({ ...e, inc: 5 }, { tot: 145, r: 10, rir: 1 }, 5, true, mS);
 eq(dS.w >= 0, true, 'per-end deload never negative');
 eq(T.e1rm(T.totOf({ side: true, bar: 45 }, 25), 10) > T.e1rm(25, 10) * 3, true, 'one end read as total would understate strength');
 
