@@ -707,7 +707,7 @@ const LIB=[
 ["Walking Lunges (Quad-Focused, Dumbbell)", "quads", "Dumbbell", 8, 12, 5]];
 // Built-ins that were renamed when the library grew: old id -> [old default name, new name]. Ids never change, so history stays attached.
 const LIB_ALIAS={"bench-press-barbell": ["Bench Press (Barbell)", "Bench Press (Medium Grip)"], "incline-dumbbell-press": ["Incline Dumbbell Press", "Dumbbell Press (Medium Incline)"], "cable-fly": ["Cable Fly", "Cable Flye"], "push-up": ["Push-up", "Pushup"], "lat-pulldown-cable": ["Lat Pulldown (Cable)", "Pulldown (Normal Grip)"], "barbell-row": ["Barbell Row", "Barbell Bent Over Row"], "chest-supported-row-dumbbell": ["Chest-Supported Row (Dumbbell)", "Dumbbell Row (2-Arm, Incline)"], "straight-arm-pulldown": ["Straight-Arm Pulldown", "Pulldown (Straight Arm)"], "dumbbell-bent-over-shrug": ["Dumbbell Bent Over Shrug", "Dumbbell Bent Over Shrug (Traps)"], "barbell-shrug": ["Barbell Shrug", "Barbell Shrug (Traps)"], "overhead-press-barbell": ["Overhead Press (Barbell)", "Barbell Shoulder Press (Standing)"], "dumbbell-shoulder-press": ["Dumbbell Shoulder Press", "Dumbbell Shoulder Press (Seated)"], "cable-lateral-raise": ["Cable Lateral Raise", "Cable Lateral Raise (Single-Arm)"], "reverse-pec-deck": ["Reverse Pec Deck", "Machine Reverse Flye"], "face-pull": ["Face Pull", "Cable Rope Facepull"], "barbell-curl": ["Barbell Curl", "Barbell Curl (Normal Grip)"], "incline-dumbbell-curl": ["Incline Dumbbell Curl", "Dumbbell Curl (Incline)"], "overhead-cable-triceps-extension": ["Overhead Cable Triceps Extension", "Cable Overhead Triceps Extension"], "skullcrusher-ez-bar": ["Skullcrusher (EZ Bar)", "EZ Bar Skullcrusher"], "dip": ["Dip", "Dip (Triceps-Focused)"], "close-grip-bench-press": ["Close-Grip Bench Press", "Bench Press (Close Grip)"], "wrist-curl": ["Wrist Curl", "Dumbbell Bench Wrist Curl"], "back-squat": ["Back Squat", "Barbell Squat (High Bar)"], "bulgarian-split-squat-dumbbell": ["Bulgarian Split Squat (Dumbbell)", "Bulgarian Split Squat (Quad-Focused)"], "hip-thrust-barbell": ["Hip Thrust (Barbell)", "Barbell Hip Thrust"], "cable-pull-through": ["Cable Pull-Through", "Cable Pull Through"], "cable-crunch": ["Cable Crunch", "Cable Rope Crunch"]};
-const LIB_V=7;
+const LIB_V=8;
 // Exercises added to the library after version 2, by the version that added them. Existing accounts get these once.
 const LIB_ADDED={4:['Bodyweight Squat']};
 // v5: these barbell lifts had a 10 lb step; now 5 like every other barbell lift (owner, 2026-12-06).
@@ -735,12 +735,13 @@ function upgradeLib(st){
     const ids=new Set(LIB.filter(r=>LIB_STEP5.includes(r[0])).map(r=>r[7]||idOf(r[0]))),old=(st.prefs&&st.prefs.unit)==='kg'?5:10;
     for(const e of st.exercises)if(ids.has(e.id)&&e.inc===old)e.inc=old/2;
   }
-  if(v<7){const ids=new Set(LIB.filter(r=>LIB_SIDE.includes(r[0])).map(r=>r[7]||idOf(r[0]))),nm=new Set(LIB_SIDE.map(n=>n.toLowerCase())),hit=new Set();
-    for(const e of st.exercises)if((ids.has(e.id)||nm.has((e.name||'').toLowerCase()))&&e.load!=='side'&&e.load!=='lm'){e.load='side';e.bar=0;hit.add(e.id)}
-    // Workouts not finished yet: unlogged copies switch too (total / 2 a end, no bar), so today's workout shows it.
-    for(const m of st.mesos||[])for(const z of Object.values(m.sessions||{})){if(z.done)continue;
-      for(const y of z.exs)if(hit.has(y.exId)&&!y.side&&!y.sets.some(t=>t.done)){
-        y.sets.forEach(t=>{if(t.w!=null)t.w=Math.round(t.w/2*4)/4;if(t.pw!=null)t.pw=Math.round(t.pw/2*4)/4;delete t.pe1});y.side=true;y.bar=0}}}
+  if(v<8){const ids=new Set(LIB.filter(r=>LIB_SIDE.includes(r[0])).map(r=>r[7]||idOf(r[0]))),nm=new Set(LIB_SIDE.map(n=>n.toLowerCase())),hit=new Set();
+    // Already one end (an earlier run of this step set it) still counts: its unfinished workouts may not be converted yet.
+    for(const e of st.exercises)if(ids.has(e.id)||nm.has((e.name||'').toLowerCase())){if(e.load!=='side'&&e.load!=='lm'){e.load='side';e.bar=0}hit.add(e.id)}
+    // The numbers typed were already the weight on one end (owner: 70 should read 45 + 25), so every copy of it,
+    // history included, is re-read as one end with no bar. Weights stay as typed; totals stay consistent.
+    for(const m of st.mesos||[])for(const z of Object.values(m.sessions||{}))for(const y of z.exs)
+      if(hit.has(y.exId)&&!y.side){y.side=true;y.bar=0;y.sets.forEach(t=>delete t.pe1)}}
   for(let n=Math.max(v+1,3);n<=LIB_V;n++)for(const name of LIB_ADDED[n]||[]){
     const e=libEx(LIB.find(r=>r[0]===name));if(st.exercises.some(x=>x.id===e.id||x.name.toLowerCase()===name.toLowerCase()))continue;
     if((st.prefs&&st.prefs.unit)==='kg')e.inc/=2;st.exercises.push(e)}
