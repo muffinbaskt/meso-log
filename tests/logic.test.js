@@ -89,6 +89,7 @@ eq(pS.w, (pT.w - 45) / 2, 'same total in either mode');
 const bS = T.planLoad({ ...e, inc: 5 }, { tot: 95, r: 12, rir: 1 }, 0, false, mS);
 eq(45 + 2 * bS.w, 100, 'a 5 lb step adds 5 total, 2.5 on each end');
 eq(bS.w, 27.5, 'one end goes 25 -> 27.5');
+eq(T.planLoad({ lo: 6, hi: 10, inc: 10 }, { tot: 185, r: 10, rir: 1 }, 0, false, mS), { w: 72.5, r: 10 }, 'a 10 lb library step still moves one end by 2.5 (70 -> 72.5)');
 const dS = T.planLoad({ ...e, inc: 5 }, { tot: 145, r: 10, rir: 1 }, 5, true, mS);
 eq(dS.w >= 0, true, 'per-end deload never negative');
 eq(T.e1rm(T.totOf({ side: true, bar: 45 }, 25), 10) > T.e1rm(25, 10) * 3, true, 'one end read as total would understate strength');
