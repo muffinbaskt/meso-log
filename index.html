@@ -1608,8 +1608,8 @@ function pruneQuick(keep){for(const m of S.mesos.filter(m=>m.quick&&m.id!==keep&
    while PRAC is set, and practiceEnd puts the real data back, so nothing logged here is saved, synced or in history. */
 const PRAC_EX=['dumbbell-curl-alternating','dumbbell-lateral-raise'];
 // Up/down graph cell of a set row (4th cell): green up = beat the plan, red down = below it, empty otherwise.
-/* Plate line for barbell exercises only (not machines, Smith included): per side when entering one end, else (total - bar) / 2. null bar = not a barbell. */
-function plateBar(x){if(x.bwo||x.plus||x.assist||x.ivl||!/barbell/i.test((ex(x.exId)||{}).equip||''))return null;if(x.side)return x.bar||0;return S.prefs.bar>0?S.prefs.bar:0}   // barbells only: no plate line for machines (owner, 2026-12-05)
+/* Plate line for barbell and Smith machine exercises only (not other machines): per side when entering one end, else (total - bar) / 2. null bar = not a barbell. */
+function plateBar(x){if(x.bwo||x.plus||x.assist||x.ivl||!/barbell|smith/i.test((ex(x.exId)||{}).equip||''))return null;if(x.side)return x.bar||0;return S.prefs.bar>0?S.prefs.bar:0}   // barbells and Smith machine only: no plate line for other machines (owner, 2026-12-05)
 function plateText(x,w){const bar=plateBar(x);if(bar==null||!(w>0))return '';const side=x.side?w:(w-bar)/2;if(side<0)return '';
   if(side===0)return 'Just the bar';const p=platesFor(side,unit());
   if(x.side&&p.per.length===1&&!(p.left>0))return '';   // one end of 10 = one 10 plate: nothing to add
