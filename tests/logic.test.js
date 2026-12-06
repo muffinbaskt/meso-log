@@ -479,7 +479,7 @@ eq(T.prioDelta(-2, 'maint', 3, 3), -2, 'maintain still removes');
   eq(T.upgradeLib(v3), true, 'a version-3 account upgrades');
   eq(v3.exercises.map(e => e.name), ['Leg Press', 'Bodyweight Squat'], 'it gets only the newly added exercise');
   const e = v3.exercises[1]; eq([e.muscle, e.bw, e.lo, e.hi], ['quads', true, 10, 20], 'Bodyweight Squat: quads, bodyweight, 10-20 reps');
-  v3.exercises.pop(); v3.libv = 6; eq(T.upgradeLib(v3), false, 'deleting it later sticks'); }
+  v3.exercises.pop(); v3.libv = 7; eq(T.upgradeLib(v3), false, 'deleting it later sticks'); }
 
 // ---- replace and reorder for the rest of the mesocycle ----
 { const items = [{ exId: 'a', sets: 3 }, { exId: 'b', sets: 4, ss: true }, { exId: 'c', sets: 2 }, { exId: 'd', sets: 3 }];
@@ -636,8 +636,14 @@ eq([90, 95, 114, 133, 152, 171, 200].map(b => T.hrZone(b, 190)), [-1, 0, 1, 2, 3
 // v5 library: 10 lb barbell steps become 5, user-picked steps stay
 { const st = T.seedState(); st.libv = 4; const sq = st.exercises.find(e => e.name === 'Barbell Squat (High Bar)'), dl = st.exercises.find(e => e.name === 'Romanian Deadlift');
   sq.inc = 10; dl.inc = 15; T.upgradeLib(st);
-  eq([sq.inc, dl.inc, st.libv], [5, 15, 6], 'old 10 lb squat step becomes 5; a custom 15 stays'); }
-{ const st = T.seedState(); st.libv = 5; const mh = st.exercises.find(e => e.name === 'Machine Hip Thrust'); delete mh.load; T.upgradeLib(st);
+  eq([sq.inc, dl.inc, st.libv], [5, 15, 7], 'old 10 lb squat step becomes 5; a custom 15 stays'); }
+{ const st = T.seedState(); st.libv = 5; const mh = st.exercises.find(e => e.name === 'Machine Hip Thrust'); mh.load = 'total'; mh.bar = 45;
+  st.mesos = [{ id: 'mm', sessions: { a: { done: false, exs: [{ exId: mh.id, side: false, bar: 0, sets: [{ w: 180, pw: 180, r: 10 }] }] },
+    b: { done: true, exs: [{ exId: mh.id, side: false, bar: 0, sets: [{ w: 170, r: 10, done: true }] }] } } }];
+  T.upgradeLib(st);
+  const ua = st.mesos[0].sessions.a.exs[0], ub = st.mesos[0].sessions.b.exs[0];
+  eq([ua.side, ua.bar, ua.sets[0].w, ua.sets[0].pw], [true, 0, 90, 90], 'unfinished workout switches to 90 a end');
+  eq([ub.side, ub.sets[0].w], [false, 170], 'finished workout history is left as logged');
   eq(mh.load, 'side', 'machine hip thrust enters one end');
   const keep = T.S; T.S = st; eq(T.loadMode(mh), { side: true, bar: 0 }, 'plate-loaded machine has no bar'); T.S = keep; }
 console.log(ok + ' passed, ' + bad + ' failed');

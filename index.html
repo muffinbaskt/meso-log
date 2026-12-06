@@ -707,7 +707,7 @@ const LIB=[
 ["Walking Lunges (Quad-Focused, Dumbbell)", "quads", "Dumbbell", 8, 12, 5]];
 // Built-ins that were renamed when the library grew: old id -> [old default name, new name]. Ids never change, so history stays attached.
 const LIB_ALIAS={"bench-press-barbell": ["Bench Press (Barbell)", "Bench Press (Medium Grip)"], "incline-dumbbell-press": ["Incline Dumbbell Press", "Dumbbell Press (Medium Incline)"], "cable-fly": ["Cable Fly", "Cable Flye"], "push-up": ["Push-up", "Pushup"], "lat-pulldown-cable": ["Lat Pulldown (Cable)", "Pulldown (Normal Grip)"], "barbell-row": ["Barbell Row", "Barbell Bent Over Row"], "chest-supported-row-dumbbell": ["Chest-Supported Row (Dumbbell)", "Dumbbell Row (2-Arm, Incline)"], "straight-arm-pulldown": ["Straight-Arm Pulldown", "Pulldown (Straight Arm)"], "dumbbell-bent-over-shrug": ["Dumbbell Bent Over Shrug", "Dumbbell Bent Over Shrug (Traps)"], "barbell-shrug": ["Barbell Shrug", "Barbell Shrug (Traps)"], "overhead-press-barbell": ["Overhead Press (Barbell)", "Barbell Shoulder Press (Standing)"], "dumbbell-shoulder-press": ["Dumbbell Shoulder Press", "Dumbbell Shoulder Press (Seated)"], "cable-lateral-raise": ["Cable Lateral Raise", "Cable Lateral Raise (Single-Arm)"], "reverse-pec-deck": ["Reverse Pec Deck", "Machine Reverse Flye"], "face-pull": ["Face Pull", "Cable Rope Facepull"], "barbell-curl": ["Barbell Curl", "Barbell Curl (Normal Grip)"], "incline-dumbbell-curl": ["Incline Dumbbell Curl", "Dumbbell Curl (Incline)"], "overhead-cable-triceps-extension": ["Overhead Cable Triceps Extension", "Cable Overhead Triceps Extension"], "skullcrusher-ez-bar": ["Skullcrusher (EZ Bar)", "EZ Bar Skullcrusher"], "dip": ["Dip", "Dip (Triceps-Focused)"], "close-grip-bench-press": ["Close-Grip Bench Press", "Bench Press (Close Grip)"], "wrist-curl": ["Wrist Curl", "Dumbbell Bench Wrist Curl"], "back-squat": ["Back Squat", "Barbell Squat (High Bar)"], "bulgarian-split-squat-dumbbell": ["Bulgarian Split Squat (Dumbbell)", "Bulgarian Split Squat (Quad-Focused)"], "hip-thrust-barbell": ["Hip Thrust (Barbell)", "Barbell Hip Thrust"], "cable-pull-through": ["Cable Pull-Through", "Cable Pull Through"], "cable-crunch": ["Cable Crunch", "Cable Rope Crunch"]};
-const LIB_V=6;
+const LIB_V=7;
 // Exercises added to the library after version 2, by the version that added them. Existing accounts get these once.
 const LIB_ADDED={4:['Bodyweight Squat']};
 // v5: these barbell lifts had a 10 lb step; now 5 like every other barbell lift (owner, 2026-12-06).
@@ -735,8 +735,12 @@ function upgradeLib(st){
     const ids=new Set(LIB.filter(r=>LIB_STEP5.includes(r[0])).map(r=>r[7]||idOf(r[0]))),old=(st.prefs&&st.prefs.unit)==='kg'?5:10;
     for(const e of st.exercises)if(ids.has(e.id)&&e.inc===old)e.inc=old/2;
   }
-  if(v<6){const ids=new Set(LIB.filter(r=>LIB_SIDE.includes(r[0])).map(r=>r[7]||idOf(r[0])));
-    for(const e of st.exercises)if(ids.has(e.id)&&(!e.load||e.load==='default'))e.load='side'}
+  if(v<7){const ids=new Set(LIB.filter(r=>LIB_SIDE.includes(r[0])).map(r=>r[7]||idOf(r[0]))),nm=new Set(LIB_SIDE.map(n=>n.toLowerCase())),hit=new Set();
+    for(const e of st.exercises)if((ids.has(e.id)||nm.has((e.name||'').toLowerCase()))&&e.load!=='side'&&e.load!=='lm'){e.load='side';e.bar=0;hit.add(e.id)}
+    // Workouts not finished yet: unlogged copies switch too (total / 2 a end, no bar), so today's workout shows it.
+    for(const m of st.mesos||[])for(const z of Object.values(m.sessions||{})){if(z.done)continue;
+      for(const y of z.exs)if(hit.has(y.exId)&&!y.side&&!y.sets.some(t=>t.done)){
+        y.sets.forEach(t=>{if(t.w!=null)t.w=Math.round(t.w/2*4)/4;if(t.pw!=null)t.pw=Math.round(t.pw/2*4)/4;delete t.pe1});y.side=true;y.bar=0}}}
   for(let n=Math.max(v+1,3);n<=LIB_V;n++)for(const name of LIB_ADDED[n]||[]){
     const e=libEx(LIB.find(r=>r[0]===name));if(st.exercises.some(x=>x.id===e.id||x.name.toLowerCase()===name.toLowerCase()))continue;
     if((st.prefs&&st.prefs.unit)==='kg')e.inc/=2;st.exercises.push(e)}
@@ -2291,7 +2295,7 @@ scsave(){const d=today();let still=0;for(const mu in ui.sc){const t=S.track[mu];
   mark('core');closeSheet();toast(still?still+' still sore. I will ask again tomorrow.':'Good. No more checks until you train those again.');render()},   // render after: a set change toast from autoSore replaces this one
 xload(){const s=curSession(),x=s.exs[ui.ei],e=ex(x.exId);if(e.bw)return;const cur=x.side?(x.lm?'lm':'side'):'total';ui.ld={v:cur};
   const o=(v,a,b)=>'<button class="opt'+(cur===v?' on':'')+'" data-act="ldpick" data-v="'+v+'">'+a+'<br>'+b+'</button>';
-  sheet('<h2>Weight entry</h2><div class="q"><b>'+esc(e.name)+'</b><span>What number do you type in the weight box?</span><div class="opts">'+o('total','Total weight','bar and both ends')+o('side','One end only','both ends loaded')+o('lm','Landmine','only one end loaded')+'</div></div><div class="field"><label for="f_bar">Bar weight ('+unit()+')</label><input id="f_bar" class="in" inputmode="decimal" value="'+fmt(x.side?x.bar:(e.bar>0?e.bar:S.prefs.bar))+'"></div><p style="color:var(--muted);font-size:14px">Progress is judged on total weight: the bar plus every plate on it (one end counts twice when both ends are loaded, once on a landmine). Switching between total and one end converts the weights in this workout so the total stays the same. Switching between one end and landmine keeps the numbers you typed, and re-reads this exercise’s history the new way. The exercise remembers the choice.</p><div class="foot"><button class="btn" data-act="close">Cancel</button><button class="btn pri" data-act="ldsave">Save</button></div>')},
+  sheet('<h2>Weight entry</h2><div class="q"><b>'+esc(e.name)+'</b><span>What number do you type in the weight box?</span><div class="opts">'+o('total','Total weight','bar and both ends')+o('side','One end only','both ends loaded')+o('lm','Landmine','only one end loaded')+'</div></div><div class="field"><label for="f_bar">Bar weight ('+unit()+')</label><input id="f_bar" class="in" inputmode="decimal" value="'+fmt(x.side?x.bar:loadMode({...e,load:'side'}).bar)+'"></div><p style="color:var(--muted);font-size:14px">Progress is judged on total weight: the bar plus every plate on it (one end counts twice when both ends are loaded, once on a landmine). Switching between total and one end converts the weights in this workout so the total stays the same. Switching between one end and landmine keeps the numbers you typed, and re-reads this exercise’s history the new way. The exercise remembers the choice.</p><div class="foot"><button class="btn" data-act="close">Cancel</button><button class="btn pri" data-act="ldsave">Save</button></div>')},
 ldpick(el){pickOpt(el);ui.ld.v=el.dataset.v},
 ldsave(){const s=curSession(),x=s.exs[ui.ei],e=ex(x.exId),b=num($('#f_bar').value),nb=b!=null&&b>=0?b:0;
   const oS=!!x.side,oL=!!x.lm,oB=x.bar||0,v=ui.ld.v,nS=v!=='total',nL=v==='lm',nB=nS?nb:0;
@@ -2587,7 +2591,7 @@ document.addEventListener('focusin',e=>{const el=e.target;if(el.matches&&el.matc
 /* boot */
 (async function(){
   const mode=await Promise.race([initStorage(),new Promise(r=>setTimeout(()=>r('app'),7000))]);
-  if(normalize())mark('core');
+  if(normalize())mark('core',...S.mesos.map(m=>'meso:'+m.id));   // a library upgrade can touch unfinished workouts too
   document.addEventListener('visibilitychange',()=>{
     if(ui.signin||document.visibilityState!=='visible'||!$('#sheet').hidden)return;
     const a=document.activeElement;if(a&&a.matches&&a.matches('input,textarea,select'))return;
