@@ -147,3 +147,4 @@ A mesocycle copies its template's days when it starts, so later template edits n
 ## Moving his existing data
 
 If he has already used the artifact: in the artifact open More > Export backup, save the JSON, then in this app open More > Import backup. His data is not in this folder.
+- **Skipped then trained** (2026-12-07, owner): `saveDone(true)` marks a workout done + skipped. Ticking a set or warm-up in it now reopens it (`done=false`, dated today, skipped cleared) so the Finish button and summary come back. It used to only clear `skipped`, leaving a finished workout with no Finish.
