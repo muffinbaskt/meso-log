@@ -898,10 +898,10 @@ function planLoad(e,lp,t,dl,mode){
   function est(lp){return slow?lp.tot*(1+(slowReps(lp)+(lp.rir+t)/2)/30):lp.tot*(1+(lp.r+lp.rir)/30)}
   if(!lp||!(lp.tot>0)){return {w:plus?0:mode.bwo?abw:e.bw?(S.prefs.bw||null):null,r:Math.round((e.lo+e.hi)/2)}}
   if(mode.bwo){   // bodyweight only: the load is today's bodyweight, so progress is reps
-    if(dl)return {w:abw,r:Math.max(1,Math.round(lp.r*0.7))};
+    if(dl)return {w:abw,r:Math.max(2,Math.round(lp.r*0.4))};
     let r=(est(lp)/abw-1)*30-t;if(lp.hold)r=Math.min(r,lp.r);return {w:abw,...fin(r)};   // poor form: no extra reps
   }
-  if(dl){const T=e.bw?lp.tot:lp.tot*0.75;const w=e.bw?T:Math.max(side||asst||plus?0:inc,roundTo(toW(T),side?endStep(e):inc));return {w,r:Math.max(1,Math.min(e.hi,Math.round(lp.r*(e.bw?0.7:1))))}}
+  if(dl){const T=e.bw?lp.tot:lp.tot*0.75;const w=e.bw?T:Math.max(side||asst||plus?0:inc,roundTo(toW(T),side?endStep(e):inc));return {w,r:Math.max(2,Math.min(e.hi,Math.round(lp.r*0.4)))}}   // recovery week: very low reps
   const e1=est(lp);
   let T=lp.tot,r=(e1/T-1)*30-t,n=0;
   // Poor form last time (lp.hold): keep the load, reps stop at the top of the range; it can still step down.
@@ -965,7 +965,7 @@ function makeEx(m,wk,di,exId,tplSets){
   if(e.ivl)return ivlEx(e,m,o,dl);
   const prev=prevWith(m,exId,o,true);let base=prev?(prev.x.planned||prev.x.sets.length):tplSets;let swap=false;
   if(prev&&prev.x.joint>=2){base=Math.max(1,base-1);swap=prev.x.joint>=3}
-  if(dl)base=Math.max(1,Math.ceil(base*0.5));
+  if(dl)base=base>=3?2:1;   // recovery week: 1-2 sets
   const mode=loadMode(e),p=planLoad(e,lp,t,dl,mode);
   // Per-set plans: set i follows set i from last time; a set with nothing to go on follows the nearest earlier one,
   // else the best set.
@@ -1133,12 +1133,14 @@ function copyDays(src){return src.days.map((d,di)=>{const last={};
 // Empty days on the chosen weekdays (0 = Monday), in week order, named Day 1, Day 2...
 function pickDays(wds){return [...new Set(wds)].sort((a,b)=>a-b).map((wd,i)=>({name:'Day '+(i+1),weekday:wd,items:[]}))}
 function blankDays(n){return BLANK_WD[n].map((wd,i)=>({name:'Day '+(i+1),weekday:wd,items:[]}))}
-function syncDay(m,s){if(m&&m.blank)m.days[s.di].items=s.exs.map(x=>({exId:x.exId,sets:x.base||x.sets.length,...(x.ss?{ss:true}:{})}))}
+function syncDay(m,s){if(m&&m.blank&&!(s.wk&&isDl(m,s.wk)))m.days[s.di].items=s.exs.map(x=>({exId:x.exId,sets:x.base||x.sets.length,...(x.ss?{ss:true}:{})}))}
 function quickMeso(ret){const d=new Date();
   return {id:rid(),name:'Quick workout',quick:true,blank:true,weeks:1,start:today(),days:[{name:'Quick workout',weekday:(d.getDay()+6)%7,items:[]}],sessions:{},created:Date.now(),template:'None',style:'std',...(ret?{ret}:{})}}
 function buildSession(m,wk,di){
-  const day=m.days[di];
-  return {wk,di,key:wk+'-'+di,exs:day.items.filter(i=>ex(i.exId)).map(i=>Object.assign(makeEx(m,wk,di,i.exId,i.sets),i.ss?{ss:true}:{})),fb:{},done:false,date:null};
+  const day=m.days[di],seen=new Set();
+  // Recovery week: only the first exercise of each muscle that day (owner: close to doing nothing).
+  const keep=i=>{if(!isDl(m,wk))return true;const mu=ex(i.exId).muscle;if(seen.has(mu))return false;seen.add(mu);return true};
+  return {wk,di,key:wk+'-'+di,exs:day.items.filter(i=>ex(i.exId)&&keep(i)).map(i=>Object.assign(makeEx(m,wk,di,i.exId,i.sets),i.ss?{ss:true}:{})),fb:{},done:false,date:null};
 }
 function nextPending(m){
   for(let wk=1;wk<=m.weeks;wk++)for(let di=0;di<m.days.length;di++){const s=m.sessions[wk+'-'+di];if(!s||!s.done)return {wk,di}}
@@ -1520,7 +1522,7 @@ function viewMore(){
   h+=soreStatus();
   h+=accountCard();
   h+='<div class="sec">Backup</div><div class="card" style="margin-top:0"><p id="status"></p><div class="acts"><button class="btn" data-act="export">Export backup</button><button class="btn" data-act="csv">Export spreadsheet (CSV)</button><label class="btn" for="imp" style="cursor:pointer">Import backup</label><input id="imp" type="file" accept=".json,application/json" hidden data-chg="import"></div></div>';
-  h+='<div class="sec">How adjustments work</div><div class="card rules" style="margin-top:0"><p><b>Reps left in the tank.</b> How many more reps you could have done at the end of each set. Week 1 leaves 3 in the tank, and it drops each week until 0 (all out). With the test-week option, week 1 goes to 0–1 to measure your strength, then 2 drops to 0. The last week is a recovery week: 5 left in the tank, half the sets and lighter weight.</p><p><b>Weight and reps.</b> Progress is compared on total weight (bar plus both ends), even when you log one end. Each exercise uses your best logged set from last time and an Epley estimate of your max. It holds the weight and adds reps as the reps left in the tank drop, and steps the weight up by that exercise’s increment once reps would pass the top of its range. Bodyweight exercises (pull-ups, dips, weighted and assisted versions) go at half speed, so their reps climb about 1 every other week.</p><p><b>Sets.</b> Each workout day is planned from that same day last week, so one day never changes another. Your pump and volume answers can add or remove sets there, and being still sore when you start can take a set off (it never adds). Each exercise changes by 1 set at most per week. Added sets go to the exercise with the fewest, removed sets come from the one with the most.</p><p><b>Joint pain.</b> Moderate or severe pain on an exercise takes one set off it next time. Severe also flags it for replacement.</p><p>These are simple rules written for this app. They are not any other app’s algorithm.</p></div>';
+  h+='<div class="sec">How adjustments work</div><div class="card rules" style="margin-top:0"><p><b>Reps left in the tank.</b> How many more reps you could have done at the end of each set. Week 1 leaves 3 in the tank, and it drops each week until 0 (all out). With the test-week option, week 1 goes to 0–1 to measure your strength, then 2 drops to 0. The last week is a recovery week: close to a week off: one exercise per muscle, 1–2 sets of very low reps at lighter weight.</p><p><b>Weight and reps.</b> Progress is compared on total weight (bar plus both ends), even when you log one end. Each exercise uses your best logged set from last time and an Epley estimate of your max. It holds the weight and adds reps as the reps left in the tank drop, and steps the weight up by that exercise’s increment once reps would pass the top of its range. Bodyweight exercises (pull-ups, dips, weighted and assisted versions) go at half speed, so their reps climb about 1 every other week.</p><p><b>Sets.</b> Each workout day is planned from that same day last week, so one day never changes another. Your pump and volume answers can add or remove sets there, and being still sore when you start can take a set off (it never adds). Each exercise changes by 1 set at most per week. Added sets go to the exercise with the fewest, removed sets come from the one with the most.</p><p><b>Joint pain.</b> Moderate or severe pain on an exercise takes one set off it next time. Severe also flags it for replacement.</p><p>These are simple rules written for this app. They are not any other app’s algorithm.</p></div>';
   h+='<div class="sec">Danger zone</div><button class="li" data-act="resetall" style="color:var(--bad)"><b>Erase all data</b></button></div>';
   return h;
 }
@@ -1848,7 +1850,7 @@ function tourCard(i){const kg=unit()==='kg',u=unit(),w=kg?20:45,w2=kg?20:45;
     +'<p class="tp">The day after you train, it also asks if you’re still sore. No notifications: it asks when you open the app.</p>';
   case 5:return '<h2>5. It adjusts for you</h2><p class="tp">Your answers and the sets you logged decide next week. Do more than planned and the weight or reps go up. Too sore or too much? It takes a set off.</p>'
     +demo('<div class="chips" style="margin:0"><span class="chip hot">'+tankLabel(3)+'</span></div><p class="tp" style="margin-top:8px">“Reps left in the tank” is how many more you could have done. It starts at 3 and drops each week, so the sets get harder.</p><div class="chips"><span class="chip hot">'+tankLabel(0)+'</span></div><p class="tp" style="margin-top:8px">By the last hard week you go all out.</p>');
-  case 6:return '<h2>6. Then an easy week</h2><p class="tp">The last week of every plan is a recovery week: lighter weights and half the sets, so your body can catch up. After that, start a new plan or copy the one you just finished.</p>'
+  case 6:return '<h2>6. Then an easy week</h2><p class="tp">The last week of every plan is a recovery week: one exercise per muscle, 1–2 easy sets of a few reps, so your body can catch up. After that, start a new plan or copy the one you just finished.</p>'
     +demo('<div class="chips" style="margin:0"><span class="chip hot">Recovery week</span><span class="chip hot">'+tankLabel(5)+'</span></div>')
     +'<p class="tp">That’s it! The best way to learn is to try it: a practice workout takes a minute and nothing is saved.</p>';
   }}
@@ -2080,7 +2082,7 @@ function nerdSheet(){
   const m=meso(),s=curSession(),u=unit();if(!m||!s)return;
   const rir=m.quick?null:rirFor(m,s.wk),acc=m.weeks-1;
   let h='<h2>Behind the scenes</h2><div class="nerd">';
-  h+='<p><b>Week '+s.wk+' of '+m.weeks+', day '+(s.di+1)+'.</b> '+(m.quick?'Quick workout: no target, no set changes; each exercise repeats its last best set.':isDl(m,s.wk)?'Recovery week: 5 reps left in the tank, sets halved, weight at 75%, no set changes.':(m.style==='test'?'Test-week ladder (0–1, then 2 down to 0)':'Standard ladder (3 down to 0 over '+acc+' weeks)')+' → <b>'+tankLabel(rir)+'</b>.')+'</p>';
+  h+='<p><b>Week '+s.wk+' of '+m.weeks+', day '+(s.di+1)+'.</b> '+(m.quick?'Quick workout: no target, no set changes; each exercise repeats its last best set.':isDl(m,s.wk)?'Recovery week: first exercise of each muscle only, 1–2 sets, reps at 40% of last time, weight at 75%, no set changes.':(m.style==='test'?'Test-week ladder (0–1, then 2 down to 0)':'Standard ladder (3 down to 0 over '+acc+' weeks)')+' → <b>'+tankLabel(rir)+'</b>.')+'</p>';
   h+='<p>Bodyweight on file: <b class="nm">'+fmt(S.prefs.bw)+' '+u+'</b>. Workout saved: <b>'+(m.sessions[s.key]?'yes (plan frozen; use Recalculate plan to refresh)':'no (still re-planned every time it opens)')+'</b>.</p>';
   h+='<p>Each set: last time’s same set → est. max = load × (1 + (reps + reps left in the tank) ÷ 30) → reps that leave '+(m.quick?'the same reps in the tank':'today’s reps in the tank')+' at that load; the weight steps up when reps go past the top of the range and down when they fall well below it. Bodyweight types go at half speed: each step down in reps left in the tank adds half a rep, reps done above the plan count half, and reps round down while the half rep is kept for next time.</p>';
   const mus=[...new Set(s.exs.map(muscleOf).filter(Boolean))];

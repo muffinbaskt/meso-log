@@ -65,8 +65,16 @@ eq(T.planLoad(e, null, 3, false, mT), { w: null, r: 10 }, 'no history');
 eq(T.planLoad(e, { tot: 100, r: 10, rir: 3 }, 2, false, mT), { w: 100, r: 11 }, 'hold weight, +1 rep');
 eq(T.planLoad(e, { tot: 100, r: 12, rir: 1 }, 0, false, mT), { w: 105, r: 11 }, 'step up past top of range');
 eq(T.planLoad(e, { tot: 100, r: 12, rir: 0 }, 3, false, mT), { w: 100, r: 9 }, 'fresh block restarts at 3 RIR');
-eq(T.planLoad(e, { tot: 100, r: 10, rir: 1 }, 5, true, mT), { w: 75, r: 10 }, 'deload is 75% weight');
-eq(T.planLoad({ ...e, bw: true }, { tot: 214, r: 10, rir: 1 }, 5, true, mT), { w: 214, r: 7 }, 'bodyweight deload cuts reps');
+// recovery week session: first exercise per muscle, 1-2 sets
+{ const keep = T.S; T.S = T.seedState(); T.normalize();
+  const m = { id: 'rw', weeks: 5, start: '2026-10-26', days: [{ name: 'L', items: [['back-squat', 4], ['leg-extension', 3], ['romanian-deadlift', 2], ['standing-calf-raise', 3]].map(([exId, sets]) => ({ exId, sets })) }], sessions: {}, created: 9 };
+  T.S.mesos.push(m); const s = T.buildSession(m, 5, 0), w1 = T.buildSession(m, 1, 0);
+  const mus = s.exs.map(x => T.ex(x.exId).muscle);
+  eq([new Set(mus).size === mus.length, s.exs.length < w1.exs.length], [true, true], 'recovery week keeps one exercise per muscle');
+  eq(s.exs.every(x => x.sets.length >= 1 && x.sets.length <= 2), true, 'recovery week has 1-2 sets');
+  T.S = keep; }
+eq(T.planLoad(e, { tot: 100, r: 10, rir: 1 }, 5, true, mT), { w: 75, r: 4 }, 'recovery week: 75% weight, reps at 40%');
+eq(T.planLoad({ ...e, bw: true }, { tot: 214, r: 10, rir: 1 }, 5, true, mT), { w: 214, r: 4 }, 'bodyweight recovery week cuts reps to 40%');
 
 // ---- weight entry: one end vs total ----
 const bench = T.ex('bench-press-wide-grip'), curl = T.ex('dumbbell-curl-alternating'), pullup = T.ex('pullup-parallel-grip');
