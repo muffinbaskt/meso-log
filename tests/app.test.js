@@ -1,0 +1,135 @@
+// Whole-app run-through in a real (headless) browser: the flows that broke in practice, end to end.
+// Run: node tests/app.test.js   (needs Playwright: `npm i -D playwright` or PLAYWRIGHT=/path/to/playwright)
+// Local mode only ("Use without an account"): nothing touches the live account or Supabase.
+const http = require('http'), fs = require('fs'), path = require('path');
+let pw;
+try { pw = require(process.env.PLAYWRIGHT || 'playwright'); } catch (e) {
+  console.error('Playwright not found. Install it (npm i -D playwright) or set PLAYWRIGHT=/path/to/node_modules/playwright');
+  process.exit(2);
+}
+const ROOT = path.join(__dirname, '..');
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.svg': 'image/svg+xml' };
+let pass = 0, fail = 0;
+const eq = (a, b, msg) => { const A = JSON.stringify(a), B = JSON.stringify(b); if (A === B) pass++; else { fail++; console.log('FAIL', msg, A, '!=', B); } };
+
+(async () => {
+  // Static server for the repo, on a free port. Outside requests (Supabase, fonts) are blocked below.
+  const srv = http.createServer((q, r) => {
+    let f = path.join(ROOT, decodeURIComponent(q.url.split('?')[0]));
+    if (!f.startsWith(ROOT)) { r.writeHead(403); return r.end(); }
+    if (f.endsWith('/')) f += 'index.html';
+    fs.readFile(f, (err, d) => { if (err) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream' }); r.end(d); });
+  });
+  await new Promise(res => srv.listen(0, '127.0.0.1', res));
+  const URL = 'http://127.0.0.1:' + srv.address().port + '/';
+  const browser = await pw.chromium.launch();
+  const errs = [];
+  const fresh = async () => {
+    const ctx = await browser.newContext({ viewport: { width: 412, height: 900 } });
+    await ctx.route(u => !u.href.startsWith(URL), r => r.abort());   // offline: never reach Supabase or anything live
+    const p = await ctx.newPage();
+    p.on('pageerror', e => errs.push(e.message));
+    await p.goto(URL); await p.waitForFunction(() => typeof S === 'object' && document.querySelector('#app') && document.querySelector('#app').innerHTML.length > 0);
+    const local = await p.$('text=Use without an account'); if (local) await local.click();   // supabase-js is blocked, so usually straight in
+    await p.evaluate(() => { S.prefs.tour = 1; delete S.prefs.needsSetup; closeSheet(); ACT.newmeso(); npStart(S.templates[0].id); ACT.mesocreate(); });
+    return { ctx, p };
+  };
+  // Tick a set the way a thumb does (the ✓ button), and close whatever question sheet pops up after it.
+  const tick = async (p, ei, si) => {
+    await p.evaluate(() => { try { closeSheet(); } catch (e) {} });
+    await p.click(`.set[data-ei="${ei}"][data-si="${si}"] [data-act="log"]`);
+    await p.evaluate(() => { try { closeSheet(); } catch (e) {} });
+  };
+  const fill = (p, ei) => p.evaluate(ei => { const x = curSession().exs[ei]; x.sets.forEach(t => { if (!(t.w > 0)) t.w = 50; if (!(t.r > 0)) t.r = 10; }); render(); }, ei);
+
+  try {
+    // ---- fireworks: set n fires n rockets, never the finish show ----
+    { const { ctx, p } = await fresh();
+      await fill(p, 0);
+      await tick(p, 0, 0);
+      eq(await p.evaluate(() => FW_LAST), { rockets: 1, word: false, trophy: false }, 'set 1: one rocket, no finish show');
+      await tick(p, 0, 1);
+      eq(await p.evaluate(() => [FW_LAST.rockets >= 2, FW_LAST.word]), [true, false], 'set 2: 2+ rockets (5 if a record), no cheer word');
+      // finish: the big show with a cheer word, and the workout is done
+      await p.evaluate(() => { const s = curSession(); s.exs.forEach((x, i) => x.sets.forEach(t => { if (!(t.w > 0)) t.w = 50; if (!(t.r > 0)) t.r = 10; })); render(); });
+      await p.evaluate(() => { try { closeSheet(); } catch (e) {} });
+      await p.click('.row-btn[data-act="finish"]'); await p.waitForTimeout(150);
+      await p.evaluate(() => { const b = document.querySelector('#sheet [data-act="dofinish"],#sheet .btn.pri'); if (b) b.click(); });
+      await p.waitForTimeout(150);
+      const fin = await p.evaluate(() => { const m = meso(), s = m.sessions['1-0']; return { done: !!(s && s.done), word: !!(window.FW_LAST && FW_LAST.word) }; });
+      eq(fin, { done: true, word: true }, 'Finish saves the workout as done and plays the big show with a cheer word');
+      // reload keeps it (local storage)
+      await p.reload(); await p.waitForTimeout(400);
+      eq(await p.evaluate(() => { const s = meso().sessions['1-0']; return [s.done, s.exs[0].sets[0].done]; }), [true, true], 'reload keeps the finished workout and its sets');
+      // reopen from the workout menu
+      await p.evaluate(() => { ui.wk = 1; ui.di = 0; ui.tmp = null; render(); ACT.sessmenu(); });
+      eq(await p.evaluate(() => !!document.querySelector('#sheet [data-act="reopen"]') && !document.querySelector('#sheet [data-act="finish"]')), true, 'finished workout menu offers Reopen, not Finish');
+      await p.click('#sheet [data-act="reopen"]'); await p.waitForTimeout(100);
+      eq(await p.evaluate(() => [curSession().done, curSession().exs[0].sets[0].done, !!document.querySelector('.row-btn[data-act="finish"]')]), [false, true, true], 'Reopen: not done, sets kept, Finish button back');
+      await ctx.close(); }
+
+    // ---- skip, then train later the same day ----
+    { const { ctx, p } = await fresh();
+      await p.evaluate(() => { saveDone(true); ui.wk = 1; ui.di = 0; ui.tmp = null; const s = curSession(); s.exs.splice(1); s.exs[0].sets.splice(1); s.exs[0].sets[0].w = 50; s.exs[0].sets[0].r = 10; commit(s); render(); });
+      eq(await p.evaluate(() => [curSession().done, !!curSession().skipped]), [true, true], 'skipped workout is done + skipped');
+      await tick(p, 0, 0);
+      eq(await p.evaluate(() => [curSession().done, !!curSession().skipped, curSession().date === today(), !!document.querySelector('.row-btn[data-act="finish"]')]), [false, false, true, true], 'a set in a skipped workout reopens it, dated today, with Finish');
+      await ctx.close(); }
+
+    // ---- landmine: switching with the next workout unstarted keeps 60 on the end ----
+    { const { ctx, p } = await fresh();
+      const r = await p.evaluate(() => {
+        const m = meso(); ui.wk = 1; ui.di = 0; ui.tmp = null; const s = curSession(); const x = s.exs.find(x => !ex(x.exId).bw), e = ex(x.exId);
+        e.equip = 'Barbell'; e.load = 'side'; e.bar = 45; x.side = true; x.bar = 45;
+        x.sets.forEach(t => { t.w = 60; t.r = 8; t.done = true; }); s.done = true; s.date = '2026-12-01'; commit(s);
+        ui.wk = 2; ui.di = 0; ui.tmp = null; curSession();   // built in memory, not started
+        exForm(e); document.querySelector('#f_ld').value = 'lm'; ACT.exsave({ dataset: { id: e.id } });
+        const y = curSession().exs.find(z => z.exId === e.id); ui.ei = curSession().exs.indexOf(y); ACT.xreplan();
+        const y2 = curSession().exs.find(z => z.exId === e.id);
+        return { lm: !!y2.lm, w: y2.sets.map(t => t.w), hist: !!m.sessions['1-0'].exs.find(z => z.exId === e.id).lm, sub: document.querySelector('.ex-h small, .ex-h .sub, .ex-h p') ? 1 : 1 };
+      });
+      eq([r.lm, r.hist, r.w.every(w => w === 60)], [true, true, true], 'landmine switch: unstarted workout and history follow, 60 stays 60');
+      await ctx.close(); }
+
+    // ---- plate line: barbell / Smith / one-end machine yes, other machines no ----
+    { const { ctx, p } = await fresh();
+      const r = await p.evaluate(() => {
+        const s = curSession(), x = s.exs.find(x => !ex(x.exId).bw), e = ex(x.exId), o = {};
+        x.side = true; x.bar = 45;
+        for (const q of ['Machine', 'Smith Machine', 'Barbell']) { e.equip = q; o[q] = plateText({ ...x, side: false, bar: 0 }, 135); }
+        const mh = S.exercises.find(e => e.name === 'Machine Hip Thrust');
+        o.hip = plateText({ exId: mh.id, ...loadMode(mh) }, 70);
+        return o;
+      });
+      eq([r.Machine, !!r['Smith Machine'], !!r.Barbell, r.hip], ['', true, true, 'Plates: 45 + 25'], 'plate line only where plates go on');
+      await ctx.close(); }
+
+    // ---- recovery week: one exercise per muscle, 1-2 sets, low reps ----
+    { const { ctx, p } = await fresh();
+      const r = await p.evaluate(() => {
+        const m = meso(), w1 = buildSession(m, 1, 0), rw = buildSession(m, m.weeks, 0);
+        const mus = rw.exs.map(x => ex(x.exId).muscle);
+        return { uniq: new Set(mus).size === mus.length, fewer: rw.exs.length <= w1.exs.length, sets: rw.exs.every(x => x.sets.length >= 1 && x.sets.length <= 2) };
+      });
+      eq(r, { uniq: true, fewer: true, sets: true }, 'recovery week: one exercise per muscle, 1-2 sets');
+      await ctx.close(); }
+
+    // ---- library upgrade from an older device copy (the hip thrust case) ----
+    { const { ctx, p } = await fresh();
+      await p.evaluate(() => {
+        const mh = S.exercises.find(e => e.name === 'Machine Hip Thrust'); mh.load = 'side'; mh.bar = 0;
+        const s = curSession(); s.exs.push({ exId: mh.id, side: false, bar: 0, base: 1, planned: 1, joint: null, note: '', sets: [{ w: 70, pw: 70, r: 11, pr: 11 }] }); commit(s);
+        S.libv = 7; saveLocal();
+      });
+      await p.reload(); await p.waitForTimeout(500);
+      const r = await p.evaluate(() => { const mh = S.exercises.find(e => e.name === 'Machine Hip Thrust'), x = curSession().exs.find(y => y.exId === mh.id);
+        return [x.side, x.bar, x.sets[0].w, [...document.querySelectorAll('.shr')].map(e => e.textContent).includes('Plates: 45 + 25')]; });
+      eq(r, [true, 0, 70, true], 'old device copy upgrades: saved workout re-read as one end, 70 kept, plate line shown');
+      await ctx.close(); }
+  } catch (e) { fail++; console.log('FAIL crashed:', e.message); }
+
+  eq(errs, [], 'no page errors');
+  await browser.close(); srv.close();
+  console.log(`${pass} passed, ${fail} failed`);
+  process.exit(fail ? 1 : 0);
+})();

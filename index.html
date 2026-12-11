@@ -2227,6 +2227,7 @@ function fireworks(mode,n){
   else{for(let i=0;i<14;i++)rk(i*230+Math.random()*120,.15,.3);   // steady run
     for(let i=0;i<7;i++)rk(3700+i*70+Math.random()*60,.12,.25);    // closing volley
     R.push({at:900,x:W/2,y:H,ty:H*.3,h:45,up:true,word:CHEERS[(Math.random()*CHEERS.length)|0]})}
+  window.FW_LAST={rockets:R.filter(r=>!r.word&&!r.trophy).length,word:R.some(r=>r.word),trophy:R.some(r=>r.trophy)};   // read by tests/app.test.js
   function boom(r){const n=46;for(let i=0;i<n;i++){const a=i/n*Math.PI*2,v=2+Math.random()*2.6;P.push({x:r.x,y:r.y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,l:1,h:r.h+Math.random()*30-15})}}
   // Word burst: sample the word's pixels, then each spark flies from the burst point to its spot, holds, and falls away.
   // Trophy outline for a record, drawn white on the offscreen canvas: cup, two handles, stem and a two-step base.
@@ -2429,7 +2430,10 @@ nerdtap(){const n=Date.now();ui.nt=(ui.nt&&n-ui.ntl<1500?ui.nt:0)+1;ui.ntl=n;if(
 nerd(){nerdSheet()},
 update(el){el.disabled=true;el.textContent='Updating…';Promise.race([flush(),new Promise(r=>setTimeout(r,2500))]).finally(()=>location.reload())},
 sessmenu(){if(meso().quick){sheet('<h2>Quick workout</h2><div class="menu">'+(curSession().done?'':'<button class="li" data-act="finish">'+I.check+'Finish workout</button>')+'<button class="li" data-act="daynote">'+I.note+'Workout note</button>'+(nerdOn()?'<button class="li" data-act="nerd">'+I.chart+'Behind the scenes</button>':'')+'<button class="li" data-act="addex">'+I.plus+'Add exercise</button><button class="li bad" data-act="delmeso" data-id="'+meso().id+'">'+I.trash+'Discard workout</button></div>');return}
-  sheet('<h2>Workout</h2><div class="menu"><button class="li" data-act="finish">'+I.check+'Finish workout</button><button class="li" data-act="daynote">'+I.note+'Workout note</button>'+(nerdOn()?'<button class="li" data-act="nerd">'+I.chart+'Behind the scenes</button>':'')+'<button class="li" data-act="prio">'+I.t_ex+'Muscle priorities</button><button class="li" data-act="addex">'+I.plus+'Add exercise</button><button class="li bad" data-act="resetday">'+I.trash+'Reset this day</button></div>')},
+  sheet('<h2>Workout</h2><div class="menu">'+(curSession().done?'<button class="li" data-act="reopen">'+I.check+'Reopen workout</button>':'<button class="li" data-act="finish">'+I.check+'Finish workout</button>')+'<button class="li" data-act="daynote">'+I.note+'Workout note</button>'+(nerdOn()?'<button class="li" data-act="nerd">'+I.chart+'Behind the scenes</button>':'')+'<button class="li" data-act="prio">'+I.t_ex+'Muscle priorities</button><button class="li" data-act="addex">'+I.plus+'Add exercise</button><button class="li bad" data-act="resetday">'+I.trash+'Reset this day</button></div>')},
+/* Reopen a finished (or skipped) workout: logged sets stay; it shows Finish again and keeps its date. */
+reopen(){const s=curSession();if(!s||!s.done)return;s.done=false;if(s.skipped){s.date=null;delete s.skipped}   // skipped: dated when a set is logged
+ commit(s);closeSheet();render();toast('Workout reopened. Tap Finish when you are done.')},
 finish(){const s=curSession(),m=meso();
   if(m.practice){const any=sessCounts(s).d;practiceEnd();if(any){fireworks();practiceDone()}else toast('Practice closed. Nothing was saved.');return}
   if(m.quick){if(!sessCounts(s).d){ACT.dodelmeso({dataset:{id:m.id}});toast('Nothing logged, so nothing saved');return}

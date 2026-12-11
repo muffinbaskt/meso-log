@@ -5,6 +5,8 @@
   "description": "Personal mesocycle workout tracker. Single-file PWA-style app, no build step.",
   "scripts": {
     "dev": "npx --yes serve -l 5173 .",
-    "test": "node tests/logic.test.js"
+    "test": "node tests/logic.test.js && node tests/app.test.js",
+    "test:logic": "node tests/logic.test.js",
+    "test:app": "node tests/app.test.js"
   }
 }
