@@ -122,7 +122,7 @@ const eq = (a, b, msg) => { const A = JSON.stringify(a), B = JSON.stringify(b); 
       await p.evaluate(() => { saveDone(true); });   // skip the last one
       await p.waitForTimeout(150);
       const r = await p.evaluate(() => ({ done: planDone(meso()), title: (document.querySelector('#sheet h2') || {}).textContent || '', trophy: FW_LAST.trophy, shapes: FW_LAST.shapes.length, many: FW_LAST.rockets >= 40, chip: !!document.querySelector('#app [data-act="plansum"]') }));
-      eq(r, { done: true, title: 'Plan complete 🏆', trophy: true, shapes: 9, many: true, chip: true }, 'last workout skipped: Plan complete sheet, the big show with every shape, and a chip on the workout screen');
+      eq(r, { done: true, title: 'Plan complete 🏆', trophy: true, shapes: 9, many: true, chip: true }, 'last workout skipped: Plan complete sheet, the big show with every shape, and the gold banner on the workout screen');
       await p.click('#sheet [data-act="nextplan"]'); await p.waitForTimeout(100);
       eq(await p.evaluate(() => [ui.np.from === 'm:' + meso().id, !$('#np3').hidden]), [true, true], 'Start next plan: New plan with this plan copied, at the name step');
       // a saved last workout with logged sets (the plan not yet celebrated): finishing it shows the sheet too
@@ -132,10 +132,10 @@ const eq = (a, b, msg) => { const A = JSON.stringify(a), B = JSON.stringify(b); 
       await p.evaluate(() => { closeSheet(); const s = meso().sessions['1-0']; ui.wk = 1; ui.di = 0; ui.tmp = null; render(); ACT.reopen(); saveDone(true); });
       await p.waitForTimeout(100);
       eq(await p.evaluate(() => (document.querySelector('#sheet h2') || {}).textContent || ''), '', 'a plan is celebrated once: redoing an earlier workout later shows no plan sheet');
-      // a plan finished before Plan complete existed (no m.fin): the chip plays the show once
+      // a plan finished before Plan complete existed (no m.fin): the banner plays the show once
       await p.evaluate(() => { closeSheet(); delete meso().fin; window.FW_LAST = null; render(); });
       await p.click('#app [data-act="plansum"]'); await p.waitForTimeout(100);
-      eq(await p.evaluate(() => [!!(FW_LAST && FW_LAST.trophy), !!meso().fin]), [true, true], 'old finished plan: first chip tap plays the plan show');
+      eq(await p.evaluate(() => [!!(FW_LAST && FW_LAST.trophy), !!meso().fin]), [true, true], 'old finished plan: first banner tap plays the plan show');
       await ctx.close(); }
 
     // ---- library upgrade from an older device copy (the hip thrust case) ----
