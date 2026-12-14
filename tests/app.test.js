@@ -132,6 +132,10 @@ const eq = (a, b, msg) => { const A = JSON.stringify(a), B = JSON.stringify(b); 
       await p.evaluate(() => { closeSheet(); const s = meso().sessions['1-0']; ui.wk = 1; ui.di = 0; ui.tmp = null; render(); ACT.reopen(); saveDone(true); });
       await p.waitForTimeout(100);
       eq(await p.evaluate(() => (document.querySelector('#sheet h2') || {}).textContent || ''), '', 'a plan is celebrated once: redoing an earlier workout later shows no plan sheet');
+      // a plan finished before Plan complete existed (no m.fin): the chip plays the show once
+      await p.evaluate(() => { closeSheet(); delete meso().fin; window.FW_LAST = null; render(); });
+      await p.click('#app [data-act="plansum"]'); await p.waitForTimeout(100);
+      eq(await p.evaluate(() => [!!(FW_LAST && FW_LAST.trophy), !!meso().fin]), [true, true], 'old finished plan: first chip tap plays the plan show');
       await ctx.close(); }
 
     // ---- library upgrade from an older device copy (the hip thrust case) ----

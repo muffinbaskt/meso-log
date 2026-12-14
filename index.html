@@ -2386,7 +2386,7 @@ wutog(el){const s=curSession(),x=s.exs[ctx(el).ei];if(x.wuc)delete x.wuc;else x.
 xwu(el){const s=curSession();if(el&&el.closest('[data-ei]'))ui.ei=ctx(el).ei;const x=s.exs[ui.ei];
   if(x.wu){if(x.wu.some(t=>t.done)){toast('Untick the warm-up sets first');return}delete x.wu}else x.wu=[{w:null,r:null,done:false}];commit(s);closeSheet();render()},
 summary(){sumSheet(curSession(),meso())},
-plansum(){planSheet(meso())},
+plansum(){const m=meso();if(!m.fin){m.fin=today();mark('meso:'+m.id);fireworks('plan')}planSheet(m)},   // a plan finished before this existed gets its show on the first tap
 nextplan(el){newPlanSheet();if(S.mesos.some(z=>z.id===el.dataset.id))npStart('m:'+el.dataset.id)},
 csv(){saveFile('fit-r-good-sets-'+today()+'.csv',csvText(),'text/csv','Spreadsheet')},
 progfrom(){ui.tab='more';ui.sub='progress';render();window.scrollTo(0,0)},
