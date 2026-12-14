@@ -8,7 +8,7 @@ const src = html.match(/<script>([\s\S]*?)<\/script>/)[1];
 eval(src + `
 ;globalThis.T = {
   get S() { return S }, set S(v) { S = v },
-  seedState, buildSession, applyMuscle, setDelta, distribute, planLoad, rirFor, ex, nextPending,
+  seedState, buildSession, applyMuscle, setDelta, distribute, planLoad, rirFor, ex, nextPending, planDone, planStats,
   exHistory, lastPerf, loadMode, totOf, dayDiff, deriveSoreness, dueSoreness, trackWorked, normalize, today, e1rm, vsPlan, matchTargets, withType, makeEx, convertUnits, blankDays, syncDay, upgradeLib, libEx, LIB, quickMeso, isDl, unsafeBackup, setBodyweight, usesBw, ivlNext, applyMuscle, ssGroups, prioDelta, reorderItems, replaceItem, dropUntouched, noteDue, hasNote, filterEx, loggedIds, blankFilter, removeItem, parseHr, addHr, hrAvg, replanEx, planSet, explainMuscle, explainEx, srcIdx, reweigh, copyDays, pickDays, platesFor, recordOf, hrZone
 };`);
 
@@ -657,5 +657,20 @@ eq([90, 95, 114, 133, 152, 171, 200].map(b => T.hrZone(b, 190)), [-1, 0, 1, 2, 3
   eq([ua.side, ua.sets[0].w], [true, 75], 'already-one-end exercise still converts its workout, 75 stays 75');
   eq(mh.load, 'side', 'machine hip thrust enters one end');
   const keep = T.S; T.S = st; eq(T.loadMode(mh), { side: true, bar: 0 }, 'plate-loaded machine has no bar'); T.S = keep; }
+// plan complete: every workout done or skipped; totals and gains leave out skipped and recovery-week workouts
+{ const S0 = T.S; const st = T.seedState(); T.S = st; const sq = st.exercises.find(e => e.name === 'Barbell Squat (High Bar)');
+  const W = (w, r) => ({ exs: [{ exId: sq.id, sets: [{ w, r, done: true }, { w, r: 0, done: false }] }] });
+  const m = { id: 'pm', weeks: 3, days: [{ name: 'A' }, { name: 'B' }], sessions: {} };
+  m.sessions['1-0'] = { wk: 1, di: 0, done: true, ...W(100, 10) }; m.sessions['1-1'] = { wk: 1, di: 1, done: true, skipped: true, exs: [] };
+  m.sessions['2-0'] = { wk: 2, di: 0, done: true, ...W(110, 10) }; m.sessions['2-1'] = { wk: 2, di: 1, done: true, ...W(105, 8) };
+  m.sessions['3-0'] = { wk: 3, di: 0, done: true, ...W(60, 3) };
+  eq(T.planDone(m), false, 'plan not complete with the last workout open');
+  m.sessions['3-1'] = { wk: 3, di: 1, done: true, skipped: true, exs: [] };
+  eq(T.planDone(m), true, 'skipping the last workout completes the plan');
+  eq(T.planDone({ ...m, quick: true }), false, 'a quick workout is never a plan');
+  const ps = T.planStats(m);
+  eq([ps.done, ps.skipped, ps.sets, ps.reps, ps.vol], [4, 2, 4, 31, 1000 + 1100 + 840 + 180], 'plan totals: skipped counted apart, every logged set counts');
+  eq(ps.gains.map(g => [g.exId === sq.id, Math.round(g.first), Math.round(g.last), g.pct]), [[true, 133, 147, 10]], 'gains: first vs best later hard workout, recovery week left out');
+  T.S = S0; }
 console.log(ok + ' passed, ' + bad + ' failed');
 process.exit(bad ? 1 : 0);

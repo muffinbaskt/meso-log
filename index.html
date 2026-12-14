@@ -1146,6 +1146,22 @@ function nextPending(m){
   for(let wk=1;wk<=m.weeks;wk++)for(let di=0;di<m.days.length;di++){const s=m.sessions[wk+'-'+di];if(!s||!s.done)return {wk,di}}
   return {wk:m.weeks,di:m.days.length-1};
 }
+/* Every workout of a (non-quick, non-practice) plan is finished or skipped. */
+function planDone(m){if(!m||m.quick||m.practice||!(m.days||[]).length)return false;
+  for(let wk=1;wk<=m.weeks;wk++)for(let di=0;di<m.days.length;di++){const s=m.sessions[wk+'-'+di];if(!s||!s.done)return false}
+  return true}
+/* Whole-plan totals for the Plan complete sheet. gains: per exercise, best est. max in its first hard workout vs its best one after
+   that (recovery weeks left out: their low reps would read as a drop), biggest rise first, at most 5. */
+function planStats(m){const o={done:0,skipped:0,sets:0,reps:0,vol:0,recs:0,gains:[]},by={};
+  const ss=Object.values(m.sessions).filter(s=>s.done).sort((a,b)=>ord(a)-ord(b));
+  for(const s of ss){if(s.skipped){o.skipped++;continue}o.done++;const dl=s.wk&&isDl(m,s.wk);
+    for(const x of s.exs){let best=0;
+      for(const t of x.sets){if(!t.done)continue;o.sets++;o.reps+=t.r||0;if(t.rec)o.recs++;
+        if(!x.ivl&&t.w>0&&t.r>0){const T=totOf(x,t.w);o.vol+=T*t.r;best=Math.max(best,e1rm(T,t.r))}}
+      if(best&&!dl){const g=by[x.exId]||(by[x.exId]={exId:x.exId,first:best,last:0,n:0});if(g.n)g.last=Math.max(g.last,best);g.n++}}}
+  o.gains=Object.values(by).filter(g=>g.n>1&&g.last>g.first).map(g=>({exId:g.exId,first:g.first,last:g.last,pct:Math.round((g.last/g.first-1)*100)}))
+    .sort((a,b)=>b.last/b.first-a.last/a.first).slice(0,5);
+  return o}
 function exHistory(exId){
   const out=[];
   for(const m of S.mesos)for(const s of Object.values(m.sessions)){
@@ -1411,7 +1427,7 @@ function viewWorkout(){
   if(!m)return '<div class="gut">'+soreBanner()+'</div><div class="empty gut" style="padding-top:60px"><h2>No plan yet</h2><p>Make a plan: pick your workout days and add your exercises. Your sets, reps and feedback get logged here.</p><button class="btn pri" style="margin-top:14px" data-act="newmeso">New plan</button><p style="margin-top:22px">New here? See how it works, or try a practice workout. Nothing in it is saved.</p><div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:8px"><button class="btn" data-act="tour">How it works</button><button class="btn" data-act="practice">Practice workout</button></div><p style="margin-top:22px">Or log a one-off workout, no plan needed.</p><button class="btn" style="margin-top:8px" data-act="quick">Quick workout</button></div>';
   const s=curSession(),day=m.days[ui.di],rir=rirFor(m,ui.wk),dl=isDl(m,ui.wk),c=sessCounts(s);
   let h=m.practice?'<header class="top"><div class="top-in gut"><div class="grow"><h1>Practice workout</h1><div class="sub">Try it out. Nothing here is saved.</div></div>'+restBtn()+'<button class="ib" data-act="pracexit" aria-label="Close practice workout">'+I.x+'</button></div><div class="prog"><i id="prog" style="width:'+(c.t?c.d/c.t*100:0)+'%"></i></div></header>':m.quick?'<header class="top"><div class="top-in gut"><div class="grow"><h1>Quick workout</h1><div class="sub">'+esc(s.date||m.start)+' · no plan, logged to history</div></div>'+hrBtn()+restBtn()+'<button class="ib" data-act="quickclose" aria-label="Close quick workout">'+I.x+'</button><button class="ib" data-act="sessmenu" aria-label="Workout menu">'+I.kebab+'</button></div>'+hrBar(s)+'<div class="prog"><i id="prog" style="width:'+(c.t?c.d/c.t*100:0)+'%"></i></div></header>':'<header class="top"><div class="top-in gut"><div class="grow"><h1>Week '+ui.wk+' <span>Day '+(ui.di+1)+'</span></h1><div class="sub">'+esc(WD[day.weekday])+' · '+esc(day.name)+' · '+esc(m.name)+'</div></div>'+hrBtn()+restBtn()+'<button class="ib" data-act="cal" aria-label="Pick day">'+I.cal+'</button><button class="ib" data-act="sessmenu" aria-label="Workout menu">'+I.kebab+'</button></div>'+hrBar(s)+'<div class="prog"><i id="prog" style="width:'+(c.t?c.d/c.t*100:0)+'%"></i></div></header>';
-  h+='<div class="gut">'+(m.practice?'':soreBanner())+'<div class="chips">'+(m.practice?'<span class="chip hot">Practice: tap ✓ to log a set</span>':m.quick?'<span class="chip">Weights start from your last logged set</span>':'')+(m.quick?'':(dl?'<span class="chip hot">Recovery week</span>':'')+'<span class="chip hot">'+tankLabel(rir)+(rir===0.5?' · test week':'')+'</span>')+(s.done?(s.skipped?'<span class="chip">Skipped '+esc(s.date||'')+'</span>':'<button class="chip" data-act="summary">Finished '+esc(s.date||'')+' · summary</button>'):'')+(s.hr&&s.hr.n?'<span class="chip">Avg ♥ '+hrAvg(s.hr)+' · peak '+s.hr.max+'</span>':'')+'</div>'+(s.note?'<button class="nbox daynote" data-act="daynote"><small>Workout note</small><p>'+esc(s.note)+'</p></button>':'');
+  h+='<div class="gut">'+(m.practice?'':soreBanner())+'<div class="chips">'+(m.practice?'<span class="chip hot">Practice: tap ✓ to log a set</span>':m.quick?'<span class="chip">Weights start from your last logged set</span>':'')+(m.quick?'':(dl?'<span class="chip hot">Recovery week</span>':'')+'<span class="chip hot">'+tankLabel(rir)+(rir===0.5?' · test week':'')+'</span>')+(planDone(m)?'<button class="chip hot" data-act="plansum">Plan complete · summary</button>':'')+(s.done?(s.skipped?'<span class="chip">Skipped '+esc(s.date||'')+'</span>':'<button class="chip" data-act="summary">Finished '+esc(s.date||'')+' · summary</button>'):'')+(s.hr&&s.hr.n?'<span class="chip">Avg ♥ '+hrAvg(s.hr)+' · peak '+s.hr.max+'</span>':'')+'</div>'+(s.note?'<button class="nbox daynote" data-act="daynote"><small>Workout note</small><p>'+esc(s.note)+'</p></button>':'');
   let last=null,letter=0;
   const head=(x,ei,tag)=>{const e=ex(x.exId);
     let o=(x.abw!=null?'<button class="bwchip" data-act="bwday">Bodyweight '+fmt(x.abw)+' '+unit()+' <span>· update</span></button>':'')+'<div class="ex-h"><div class="grow"><h3>'+(tag?'<span class="sstag">'+tag+'</span>':'')+esc(e.name)+(s.done&&!x.sets.some(t=>t.done)?'<span class="tag skip">Skipped</span>':'')+'</h3><p>'+(x.ivl?'Interval · every '+x.secs+' s · '+x.sets.length+' rounds':x.bwo?'Bodyweight':x.plus?'Bodyweight + weight · enter the added weight':esc(e.equip||'')+(x.side?(x.lm?' · landmine + ':' · one end + ')+fmt(x.bar)+' '+unit()+' bar':'')+(x.assist?' · weight is the assistance':''))+(x.ivl?'':' · '+e.lo+'–'+e.hi+' reps')+'</p>'+(hasNote(x)?((d)=>'<button class="notechip'+(d?' due':'')+'" data-act="noteopen">'+I.note+(d?'Read note':'Note')+'</button>')(noteDue(s,ei)):'')+(!x.ivl&&!x.wu&&!s.done&&!m.practice&&!x.sets.some(t=>t.done)?'<button class="notechip" data-act="xwu">'+I.plus+'Warm-up</button>':'')+'</div><button class="ib" data-act="exhist" aria-label="History">'+I.hist+'</button><button class="ib" data-act="exmenu" aria-label="Exercise menu">'+I.kebab+'</button></div>';
@@ -2212,7 +2228,8 @@ function fwAudio(){if(!soundOn())return null;
       close(){setTimeout(()=>a.close().catch(()=>{}),2500)}}
   }catch(e){return null}
 }
-// mode 'set': n rockets (the set number just ticked); 'pr': a record, the set number plus 3; none: the finish show.
+// mode 'set': n rockets (the set number just ticked); 'pr': a record, the set number plus 3; none: the finish show;
+// 'plan': the finish show plus a trophy (last workout of a plan).
 function fireworks(mode,n){
   const pr=mode==='pr',one=mode==='set'||pr,k=Math.max(1,Math.min(12,(n||1)+(pr?3:0)));
   if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
@@ -2220,15 +2237,43 @@ function fireworks(mode,n){
   const c=document.createElement('canvas'),x=c.getContext('2d'),dpr=Math.min(2,devicePixelRatio||1),W=innerWidth,H=innerHeight;
   c.width=W*dpr;c.height=H*dpr;c.style.cssText='position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:90';
   document.body.appendChild(c);x.scale(dpr,dpr);
-  const P=[],R=[],hues=[18,45,160,195,290,330],G=0.06,END=one?0:5200,t0=performance.now();
-  const rk=(at,lo,span)=>R.push({at,x:W*(.15+.7*Math.random()),y:H,ty:H*(lo+span*Math.random()),h:hues[(Math.random()*hues.length)|0],up:true});
+  const P=[],R=[],hues=[18,45,160,195,290,330],G=0.06,big=mode==='plan',END=one?0:big?13500:5200,t0=performance.now();
+  const SH=['ring','heart','star','willow','split','spiral','strobe','dbl'],pick=()=>SH[(Math.random()*SH.length)|0];
+  const rk=(at,lo,span,shape)=>R.push({at,x:W*(.15+.7*Math.random()),y:H,ty:H*(lo+span*Math.random()),h:hues[(Math.random()*hues.length)|0],up:true,shape});
   if(one){for(let i=0;i<k;i++)rk(i?i*170+Math.random()*60:0,i?.12:.2,i?.3:.25);
     if(pr)R.push({at:350,x:W/2,y:H,ty:H*.34,h:45,up:true,trophy:1})}   // a record: one gold rocket bursts into a trophy
-  else{for(let i=0;i<14;i++)rk(i*230+Math.random()*120,.15,.3);   // steady run
+  else if(big){   // a finished plan: three acts of every shape, a barbell, the cheer word, a trophy, then a long finale
+    for(let i=0;i<30;i++){const at=i*300+Math.random()*140;if(at<3500||at>4700)rk(at,.12,.32,i%3?pick():undefined)}   // clear sky for the barbell
+    R.push({at:3800,x:W*.5,y:H,ty:H*.3,h:195,up:true,shape:'barbell'});   // after the cheer word has faded
+    for(let i=0;i<5;i++)rk(7200+i*120,.15,.2,'heart');                 // a row of hearts
+    for(let i=0;i<4;i++)R.push({at:8300+i*260,x:W*(.2+.2*i),y:H,ty:H*.25,h:45,up:true,shape:'willow'});   // gold willows left to right
+    for(let i=0;i<24;i++)rk(9600+i*80+Math.random()*80,.1,.3,SH[i%SH.length]);   // finale: every shape, three times over
+    R.push({at:900,x:W/2,y:H,ty:H*.3,h:45,up:true,word:CHEERS[(Math.random()*CHEERS.length)|0]});
+    R.push({at:5700,x:W/2,y:H,ty:H*.34,h:45,up:true,trophy:1});
+    R.push({at:11600,x:W/2,y:H,ty:H*.28,h:330,up:true,word:'Plan Done!'})}
+  else{for(let i=0;i<14;i++)rk(i*230+Math.random()*120,.15,.3,Math.random()<.3?pick():undefined);   // steady run, now and then a new shape
     for(let i=0;i<7;i++)rk(3700+i*70+Math.random()*60,.12,.25);    // closing volley
     R.push({at:900,x:W/2,y:H,ty:H*.3,h:45,up:true,word:CHEERS[(Math.random()*CHEERS.length)|0]})}
-  window.FW_LAST={rockets:R.filter(r=>!r.word&&!r.trophy).length,word:R.some(r=>r.word),trophy:R.some(r=>r.trophy)};   // read by tests/app.test.js
-  function boom(r){const n=46;for(let i=0;i<n;i++){const a=i/n*Math.PI*2,v=2+Math.random()*2.6;P.push({x:r.x,y:r.y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,l:1,h:r.h+Math.random()*30-15})}}
+  window.FW_LAST={rockets:R.filter(r=>!r.word&&!r.trophy).length,word:R.some(r=>r.word),trophy:R.some(r=>r.trophy),shapes:[...new Set(R.map(r=>r.shape).filter(Boolean))].sort()};   // read by tests/app.test.js
+  // Burst shapes. Default: a round peony. ring: one even circle. heart / star / barbell: sparks start out drawing the shape.
+  // willow: slow gold trails that droop. split: each spark splits in four. spiral: sparks curl like a pinwheel.
+  // strobe: white sparks that blink. dbl: a ring inside a ring in two colours.
+  function boom(r){const sp=(vx,vy,o)=>P.push(Object.assign({x:r.x,y:r.y,vx,vy,l:1,h:r.h+Math.random()*30-15},o)),T=Math.PI*2;
+    switch(r.shape){
+      case 'ring':for(let i=0;i<60;i++){const a=i/60*T;sp(Math.cos(a)*3.6,Math.sin(a)*3.6,{dl:.011})}break;
+      case 'dbl':for(let i=0;i<50;i++){const a=i/50*T;sp(Math.cos(a)*4,Math.sin(a)*4);sp(Math.cos(a+.06)*2,Math.sin(a+.06)*2,{h:r.h+150})}break;
+      case 'heart':for(let i=0;i<70;i++){const t=i/70*T;sp(Math.pow(Math.sin(t),3)*3.4,-(13*Math.cos(t)-5*Math.cos(2*t)-2*Math.cos(3*t)-Math.cos(4*t))/16*3.4,{h:345+Math.random()*16,g:.5,dl:.011})}break;
+      case 'star':for(let i=0;i<80;i++){const k=i/80*10,j=Math.floor(k),f=k-j,r0=j%2?1.6:4.4,r1=j%2?4.4:1.6,a0=j/10*T-T/4,a1=(j+1)/10*T-T/4,
+        px=Math.cos(a0)*r0*(1-f)+Math.cos(a1)*r1*f,py=Math.sin(a0)*r0*(1-f)+Math.sin(a1)*r1*f;sp(px,py,{g:.5,dl:.011})}break;
+      case 'barbell':{const pts=[];for(let i=-30;i<=30;i++)pts.push([i/30*4.6,-.06],[i/30*4.6,.06]);                          // the bar
+        for(const s of[-1,1])for(const [w,hh,c] of[[.5,1.9,3.2],[.4,1.3,3.9]])for(let i=0;i<40;i++){const e=i/40*4;   // two plates each end
+          const q=e<1?[c-w/2+w*e,-hh]:e<2?[c+w/2,-hh+2*hh*(e-1)]:e<3?[c+w/2-w*(e-2),hh]:[c-w/2,hh-2*hh*(e-3)];pts.push([s*q[0],q[1]])}
+        for(const [px,py] of pts)sp(px,py,{h:195+Math.random()*20,g:.35,dl:.009,dr:.975});break}
+      case 'willow':for(let i=0;i<90;i++){const a=Math.random()*T,v=2.5+Math.random()*2.5;sp(Math.cos(a)*v,Math.sin(a)*v,{h:40+Math.random()*10,dl:.006,dr:.972,g:.5,tail:9,s:1.5})}break;
+      case 'split':for(let i=0;i<24;i++){const a=i/24*T,v=3.2;sp(Math.cos(a)*v,Math.sin(a)*v,{split:.55})}break;
+      case 'spiral':for(let i=0;i<48;i++){const a=i/48*T,v=2+(i%3)*.8;sp(Math.cos(a)*v,Math.sin(a)*v,{spin:.06,tail:4,dl:.011})}break;
+      case 'strobe':for(let i=0;i<60;i++){const a=Math.random()*T,v=1+Math.random()*3.2;sp(Math.cos(a)*v,Math.sin(a)*v,{strobe:1,dl:.009})}break;
+      default:{const n=46;for(let i=0;i<n;i++){const a=i/n*T,v=2+Math.random()*2.6;sp(Math.cos(a)*v,Math.sin(a)*v)}}}}
   // Word burst: sample the word's pixels, then each spark flies from the burst point to its spot, holds, and falls away.
   // Trophy outline for a record, drawn white on the offscreen canvas: cup, two handles, stem and a two-step base.
   function trophy(o,cx,cy,z){o.fillStyle=o.strokeStyle='#fff';const y=cy-z*.42;
@@ -2249,19 +2294,37 @@ function fireworks(mode,n){
     boom({x:r.x,y:r.y,h:r.h});
   }
   (function frame(now){const t=now-t0;x.clearRect(0,0,W,H);
-    for(const r of R){if(t<r.at||!r.up)continue;if(!r.go){r.go=1;snd&&snd.whoosh(pan(r.x))}r.y-=(r.y-r.ty)*0.09+2;x.fillStyle='hsl('+r.h+' 90% 70%)';x.fillRect(r.x-1.5,r.y,3,8);if(r.y-r.ty<6){r.up=false;snd&&snd.boom(pan(r.x),!!(r.word||r.trophy));r.word||r.trophy?wordBoom(r,now):boom(r)}}
+    for(const r of R){if(t<r.at||!r.up)continue;if(!r.go){r.go=1;snd&&snd.whoosh(pan(r.x))}r.y-=(r.y-r.ty)*0.09+2;x.fillStyle='hsl('+r.h+' 90% 70%)';x.fillRect(r.x-1.5,r.y,3,8);if(r.y-r.ty<6){r.up=false;snd&&snd.boom(pan(r.x),!!(r.word||r.trophy||r.shape==='barbell'));r.word||r.trophy?wordBoom(r,now):boom(r)}}
     for(const q of P){
       if(q.word){const a=now-q.b;
         if(a<650){const e=1-Math.pow(1-a/650,3);q.x=q.sx+(q.tx-q.sx)*e;q.y=q.sy+(q.ty-q.sy)*e}
         else if(a<2100){q.x=q.tx+Math.random()*.8-.4;q.y=q.ty+Math.random()*.8-.4}   // hold, with a little shimmer
         else{q.vy+=G*.8;q.vx*=.98;q.x+=q.vx+(Math.random()-.5)*.3;q.y+=q.vy;q.l-=.02}
         if(q.l<=0)continue;x.globalAlpha=q.l;x.fillStyle='hsl('+q.h+' 95% '+(62+Math.random()*12)+'%)';x.beginPath();x.arc(q.x,q.y,q.s,0,7);x.fill();continue}
-      q.vx*=.985;q.vy=q.vy*.985+G;q.x+=q.vx;q.y+=q.vy;q.l-=.013;if(q.l<=0)continue;
-      x.globalAlpha=q.l;x.fillStyle='hsl('+q.h+' 95% '+(55+q.l*20)+'%)';x.beginPath();x.arc(q.x,q.y,2.2,0,7);x.fill()}
+      const dr=q.dr||.985;q.vx*=dr;q.vy=q.vy*dr+G*(q.g==null?1:q.g);
+      if(q.spin){const c=Math.cos(q.spin),sn=Math.sin(q.spin),vx=q.vx;q.vx=vx*c-q.vy*sn;q.vy=vx*sn+q.vy*c}
+      q.x+=q.vx;q.y+=q.vy;q.l-=q.dl||.013;if(q.l<=0)continue;
+      if(q.split&&q.l<q.split){q.split=0;q.l=0;for(let i=0;i<4;i++){const a=i/4*Math.PI*2+Math.PI/4;P.push({x:q.x,y:q.y,vx:q.vx*.3+Math.cos(a)*1.6,vy:q.vy*.3+Math.sin(a)*1.6,l:.6,h:q.h+40,dl:.012})}continue}
+      if(q.strobe&&Math.random()<.45)continue;   // blink
+      x.globalAlpha=q.l;const col='hsl('+q.h+' '+(q.strobe?'20% 95%':'95% '+(55+q.l*20)+'%')+')';
+      if(q.tail){x.strokeStyle=col;x.lineWidth=q.s||2;x.beginPath();x.moveTo(q.x-q.vx*q.tail,q.y-q.vy*q.tail);x.lineTo(q.x,q.y);x.stroke()}
+      else{x.fillStyle=col;x.beginPath();x.arc(q.x,q.y,2.2,0,7);x.fill()}}
+    if(P.length>600){let j=0;for(const q of P)if(q.l>0)P[j++]=q;P.length=j}   // drop dead sparks so a long show stays smooth
     x.globalAlpha=1;
     if(t<END||R.some(r=>r.up)||P.some(q=>q.l>0))requestAnimationFrame(frame);else{c.remove();snd&&snd.close()}})(t0);
 }
-function saveDone(skip){const s=curSession(),m=meso();ui.justDone=true;restStop();if(hrLogging(s))hrLogStop(true);s.done=true;if(skip)s.skipped=true;else delete s.skipped;if(!s.date)s.date=today();commit(s);closeSheet();const p=nextPending(m);ui.wk=p.wk;ui.di=p.di;ui.tmp=null;render();window.scrollTo(0,0);toast(skip?'Workout skipped':'Workout saved');if(!skip){fireworks();sumSheet(s,m)}}
+function saveDone(skip){const s=curSession(),m=meso();ui.justDone=true;restStop();
+  if(hrLogging(s))hrLogStop(true);s.done=true;if(skip)s.skipped=true;else delete s.skipped;if(!s.date)s.date=today();commit(s);const fin=!m.fin&&planDone(m);if(fin){m.fin=today();mark('meso:'+m.id)}closeSheet();const p=nextPending(m);ui.wk=p.wk;ui.di=p.di;ui.tmp=null;render();window.scrollTo(0,0);
+  if(fin){toast('Plan complete!');fireworks('plan');planSheet(m);return}   // the last workout of the plan, finished or skipped; celebrated once (m.fin: the date), the chip reopens the sheet
+  toast(skip?'Workout skipped':'Workout saved');if(!skip){fireworks();sumSheet(s,m)}}
+/* Plan complete: whole-plan totals, biggest strength gains, and a way into the next plan (a copy of this one). */
+function planSheet(m){const st=planStats(m),tile=(v,l)=>'<div class="stat"><b class="num">'+v+'</b><small>'+l+'</small></div>',u=unit();
+  let o='<h2>Plan complete 🏆</h2><p style="color:var(--muted);margin:2px 0 12px">'+esc(m.name)+' · '+m.weeks+' weeks · from '+esc(m.start)+'</p><div class="stats">'
+    +tile(st.done,'workouts'+(st.skipped?' ('+st.skipped+' skipped)':''))+tile(st.sets,'sets')+tile(st.reps.toLocaleString(),'reps')+tile(Math.round(st.vol).toLocaleString(),u+' moved')+'</div>';
+  if(st.recs)o+='<p style="margin:10px 0 0">'+st.recs+' record'+(st.recs>1?'s':'')+' set along the way.</p>';
+  if(st.gains.length)o+='<div class="sec">Biggest gains (est. max)</div><ul class="recs">'+st.gains.map(g=>'<li><b>'+esc((ex(g.exId)||{}).name||'')+'</b> <span class="num">'+fmt(Math.round(g.first))+' → '+fmt(Math.round(g.last))+' '+u+' (+'+g.pct+'%)</span></li>').join('')+'</ul>';
+  o+='<p style="color:var(--muted);font-size:14px;margin:12px 0 0">Next: start a new plan. Copying this one keeps your days and exercises, and the weights pick up where you left off.</p>';
+  sheet(o+'<div class="foot"><button class="btn" data-act="close">Close</button><button class="btn pri" data-act="nextplan" data-id="'+m.id+'">Start next plan</button></div>')}
 function confirmSheet(title,msg,act,id){sheet('<h2>'+esc(title)+'</h2><p style="color:var(--muted)">'+esc(msg)+'</p><div class="foot"><button class="btn" data-act="close">Cancel</button><button class="btn pri" data-act="'+act+'" data-id="'+esc(id||'')+'">Confirm</button></div>')}
 
 /* ---------- action handlers ---------- */
@@ -2323,6 +2386,8 @@ wutog(el){const s=curSession(),x=s.exs[ctx(el).ei];if(x.wuc)delete x.wuc;else x.
 xwu(el){const s=curSession();if(el&&el.closest('[data-ei]'))ui.ei=ctx(el).ei;const x=s.exs[ui.ei];
   if(x.wu){if(x.wu.some(t=>t.done)){toast('Untick the warm-up sets first');return}delete x.wu}else x.wu=[{w:null,r:null,done:false}];commit(s);closeSheet();render()},
 summary(){sumSheet(curSession(),meso())},
+plansum(){planSheet(meso())},
+nextplan(el){newPlanSheet();if(S.mesos.some(z=>z.id===el.dataset.id))npStart('m:'+el.dataset.id)},
 csv(){saveFile('fit-r-good-sets-'+today()+'.csv',csvText(),'text/csv','Spreadsheet')},
 progfrom(){ui.tab='more';ui.sub='progress';render();window.scrollTo(0,0)},
 bwday(){bwSheet(false)},

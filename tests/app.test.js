@@ -47,7 +47,7 @@ const eq = (a, b, msg) => { const A = JSON.stringify(a), B = JSON.stringify(b); 
     { const { ctx, p } = await fresh();
       await fill(p, 0);
       await tick(p, 0, 0);
-      eq(await p.evaluate(() => FW_LAST), { rockets: 1, word: false, trophy: false }, 'set 1: one rocket, no finish show');
+      eq(await p.evaluate(() => FW_LAST), { rockets: 1, word: false, trophy: false, shapes: [] }, 'set 1: one rocket, no finish show');
       await tick(p, 0, 1);
       eq(await p.evaluate(() => [FW_LAST.rockets >= 2, FW_LAST.word]), [true, false], 'set 2: 2+ rockets (5 if a record), no cheer word');
       // finish: the big show with a cheer word, and the workout is done
@@ -112,6 +112,26 @@ const eq = (a, b, msg) => { const A = JSON.stringify(a), B = JSON.stringify(b); 
         return { uniq: new Set(mus).size === mus.length, fewer: rw.exs.length <= w1.exs.length, sets: rw.exs.every(x => x.sets.length >= 1 && x.sets.length <= 2) };
       });
       eq(r, { uniq: true, fewer: true, sets: true }, 'recovery week: one exercise per muscle, 1-2 sets');
+      await ctx.close(); }
+
+    // ---- plan complete: skipping the very last workout still celebrates the plan ----
+    { const { ctx, p } = await fresh();
+      await p.evaluate(() => { const m = meso(); for (let n = 1; n < m.weeks * m.days.length; n++) { const q = nextPending(m); ui.wk = q.wk; ui.di = q.di; ui.tmp = null; saveDone(true); } });
+      eq(await p.evaluate(() => [planDone(meso()), !document.querySelector('#sheet h2') || !/Plan complete/.test(document.querySelector('#sheet h2').textContent)]), [false, true], 'one workout left: no plan sheet yet');
+      await p.evaluate(() => { closeSheet(); const q = nextPending(meso()); ui.wk = q.wk; ui.di = q.di; ui.tmp = null; render(); });
+      await p.evaluate(() => { saveDone(true); });   // skip the last one
+      await p.waitForTimeout(150);
+      const r = await p.evaluate(() => ({ done: planDone(meso()), title: (document.querySelector('#sheet h2') || {}).textContent || '', trophy: FW_LAST.trophy, shapes: FW_LAST.shapes.length, many: FW_LAST.rockets >= 40, chip: !!document.querySelector('#app [data-act="plansum"]') }));
+      eq(r, { done: true, title: 'Plan complete 🏆', trophy: true, shapes: 9, many: true, chip: true }, 'last workout skipped: Plan complete sheet, the big show with every shape, and a chip on the workout screen');
+      await p.click('#sheet [data-act="nextplan"]'); await p.waitForTimeout(100);
+      eq(await p.evaluate(() => [ui.np.from === 'm:' + meso().id, !$('#np3').hidden]), [true, true], 'Start next plan: New plan with this plan copied, at the name step');
+      // a saved last workout with logged sets (the plan not yet celebrated): finishing it shows the sheet too
+      await p.evaluate(() => { closeSheet(); const m = meso(); delete m.fin; ui.wk = m.weeks; ui.di = m.days.length - 1; ui.tmp = null; render(); ACT.reopen(); const s = curSession(); s.exs[0].sets[0].w = 50; s.exs[0].sets[0].r = 3; s.exs[0].sets[0].done = true; commit(s); closeSheet(); saveDone(false); });
+      await p.waitForTimeout(100);
+      eq(await p.evaluate(() => (document.querySelector('#sheet h2') || {}).textContent), 'Plan complete 🏆', 'finishing a saved last workout with logged sets also shows Plan complete');
+      await p.evaluate(() => { closeSheet(); const s = meso().sessions['1-0']; ui.wk = 1; ui.di = 0; ui.tmp = null; render(); ACT.reopen(); saveDone(true); });
+      await p.waitForTimeout(100);
+      eq(await p.evaluate(() => (document.querySelector('#sheet h2') || {}).textContent || ''), '', 'a plan is celebrated once: redoing an earlier workout later shows no plan sheet');
       await ctx.close(); }
 
     // ---- library upgrade from an older device copy (the hip thrust case) ----
