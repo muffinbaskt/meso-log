@@ -75,6 +75,7 @@ h1,h2,h3{margin:0;font-family:var(--font-display);font-weight:700;letter-spacing
 .chips{display:flex;gap:8px;flex-wrap:wrap;padding-block:10px 0}
 .chip{font-size:13px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;padding:3px 9px;border-radius:6px;background:var(--surface2);color:var(--muted)}
 .chip.hot{background:var(--accent-soft);color:var(--accent)}
+.gcard{background:#fff;border-radius:12px;padding:14px;text-align:center}.gcard img{max-width:100%;max-height:60vh;display:inline-block}
 /* Plan complete banner on the workout screen: gold, full width, a slow shine so it can't be missed. */
 .pdone{display:flex;align-items:center;gap:12px;width:100%;margin-top:12px;padding:14px 14px;border:0;border-radius:14px;text-align:left;cursor:pointer;color:#2a1a00;
   background:linear-gradient(110deg,#f7c948 0%,#ffe08a 40%,#fff3c4 50%,#ffe08a 60%,#f2b632 100%);background-size:250% 100%;animation:pdshine 3.5s ease-in-out infinite;box-shadow:0 4px 18px rgba(242,182,50,.35)}
@@ -1316,7 +1317,7 @@ const TS_KEY='0x4AAAAAAFsd4ELe0ESfuEFl';
 let tsReady=null;
 function loadTurnstile(){if(!tsReady)tsReady=new Promise((res,rej)=>{const sc=document.createElement('script');sc.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';sc.async=true;sc.onload=res;sc.onerror=rej;document.head.appendChild(sc)});return tsReady}
 async function sendMagicLink(email,captchaToken){ok(await sb.auth.signInWithOtp({email,options:{emailRedirectTo:authRedirect(),...(captchaToken?{captchaToken}:{})}}))}
-function clearLocal(){[LSKEY,LSOWNER,LSMODE].forEach(k=>localStorage.removeItem(k))}
+function clearLocal(){[LSKEY,LSOWNER,LSMODE,'meso-log-card'].forEach(k=>localStorage.removeItem(k))}
 async function signOut(){await flush();await sb.auth.signOut();clearLocal();location.reload()}
 async function deleteAccount(){ok(await sb.rpc('delete_my_account'));await sb.auth.signOut();clearLocal();location.reload()}
 </script>
@@ -1358,6 +1359,7 @@ const I={
  up:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg>',
  down:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"/></svg>',
  trash:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>',
+ card:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 9v6M10 9v6M12.5 9v6M15 9v6M17 9v6"/></svg>',
  note:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5h8l4 4V20.5H6z"/><path d="M12 11v5M9.5 13.5h5"/></svg>',
  grip:'<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>',
  link:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>',
@@ -1539,6 +1541,7 @@ function viewMore(){
   if(ui.sub==='progress')return viewProgress();
   let h='<div class="page-h gut"><h1 data-act="nerdtap">More</h1></div><div class="gut">';
   h+='<button class="li" data-act="tour"><div><b>How to use this app</b><small>A one-minute walkthrough, and a practice workout</small></div><span class="chev">'+I.chev+'</span></button>';
+  h+='<button class="li" data-act="gymcard"><div><b>Gym card</b><small>'+(cardGet()?'Your membership barcode, for the front desk':'Add your membership barcode to scan in at the front desk')+'</small></div><span class="chev">'+I.chev+'</span></button>';
   h+='<button class="li" data-act="subprog"><div><b>Progress</b><small>Strength trends and weekly sets per muscle</small></div><span class="chev">'+I.chev+'</span></button>';
   h+='<div class="sec">Settings</div><div class="card" style="margin-top:0"><div class="two"><div class="field" style="margin:0"><label for="s_unit">Weight unit</label><select id="s_unit" class="in" data-chg="unit"><option value="lb"'+(unit()==='lb'?' selected':'')+'>lb</option><option value="kg"'+(unit()==='kg'?' selected':'')+'>kg</option></select></div><div class="field" style="margin:0"><label for="s_bw">Bodyweight</label><input id="s_bw" class="in" inputmode="decimal" data-chg="bw" value="'+fmt(S.prefs.bw)+'"></div></div><div class="two" style="margin-top:12px"><div class="field" style="margin:0"><label for="s_bar">Bar weight</label><input id="s_bar" class="in" inputmode="decimal" data-chg="bar" value="'+fmt(S.prefs.bar)+'"></div><div class="field" style="margin:0"><label for="s_bl">Barbell entry</label><select id="s_bl" class="in" data-chg="barload"><option value="total"'+(S.prefs.barLoad!=='side'?' selected':'')+'>Total weight</option><option value="side"'+(S.prefs.barLoad==='side'?' selected':'')+'>One end only</option></select></div></div><p>Barbell entry is how you type weight on barbell exercises. One end only leaves out the bar and the other end, and the app adds them back for progression. You can override it per exercise from the exercise menu. Changing the unit converts every weight you have entered.</p></div>';
   h+='<div class="card" style="margin-top:10px">'+soundSw()+'</div>';
@@ -1746,7 +1749,7 @@ function toggleSet(ei,si){
     const due0=s.exs.map((_,i)=>noteDue(s,i));
     if(s.skipped){s.done=false;s.date=today();delete s.skipped}   // a set in a skipped workout reopens it (dated today) so it can be finished
     t.done=true;t.at=Date.now();if(!s.date)s.date=today();
-    if(!s.done&&x.sets.some(q=>!q.done))restStart();else restStop();   // no rest after an exercise's last set (or the workout's)
+    if(!s.done&&(x.sets.some(q=>!q.done)||restLast(s)&&sessCounts(s).d<sessCounts(s).t))restStart();else restStop();   // last set of an exercise: rest only if the day's switch is on; never after the workout's last set
     const rec=m0.practice?null:setRec(s,x,si);
     fireworks(rec?'pr':'set',si+1);try{hrSetDone(s,x,t)}catch(e){}
     if(si===0)matchTargets(x);
@@ -1959,6 +1962,9 @@ function exForm(e){
    and a synthesized voice says "Go". Web Audio, like the fireworks, so it plays over music without pausing it.
    The end time is a clock time, so a throttled tab still ends on time; a screen wake lock keeps the phone awake. */
 const REST={end:0,iv:null,ctx:null,wl:null,said:false};
+/* Rest after an exercise's last set too (owner, 2026-12-21): a switch per workout day of the plan (m.days[di].restLast), so it
+   sticks for that day every week; a quick workout keeps it on the workout (s.restLast). */
+function restLast(s){const m=meso();if(!m)return false;if(m.quick||!m.days||!m.days[s.di])return !!s.restLast;return !!m.days[s.di].restLast}
 const restPrefs=()=>{const r=S.prefs.rest||{};return {on:!!r.on,secs:r.secs>0?r.secs:120}};
 const mmss=n=>Math.floor(n/60)+':'+String(n%60).padStart(2,'0');
 function restBtn(){const r=restPrefs();return '<button class="ib'+(r.on?' on':'')+'" data-act="restopen" aria-label="Rest timer'+(r.on?' (on)':' (off)')+'">'+I.timer+'</button>'}
@@ -2053,6 +2059,7 @@ function restSheet(){const r=restPrefs(),run=REST.end>Date.now();
   sheet('<h2>Rest timer</h2>'
    +'<button class="fsw'+(r.on?' on':'')+'" data-act="restonoff" role="switch" aria-checked="'+r.on+'"><span><b>Rest timer</b><small>Starts when you log a set. At 20 seconds left a voice says “Twenty seconds”, and at zero the screen flashes green and it says “Go”.</small></span><i></i></button>'
    +soundSw()
+   +(meso()&&!meso().practice?(o=>'<button class="fsw'+(o?' on':'')+'" data-act="restlast" role="switch" aria-checked="'+o+'"><span><b>Rest after the last set too</b><small>'+(meso().quick?'For this workout':'For '+esc((meso().days[curSession().di]||{}).name||'this day')+', every week')+': the timer also runs after an exercise’s last set, before the next exercise. Never after the workout’s last set.</small></span><i></i></button>')(restLast(curSession())):'')
    +'<div class="rdur"><button data-act="restadj" data-v="-15" aria-label="15 seconds less">−15</button><b id="rsecs">'+mmss(r.secs)+'</b><button data-act="restadj" data-v="15" aria-label="15 seconds more">+15</button></div>'
    +'<div class="rpre">'+REST_PRE.map(v=>'<button class="'+(v===r.secs?'on':'')+'" data-act="restset" data-v="'+v+'">'+mmss(v)+'</button>').join('')+'</div>'
    +'<div class="rrun"'+(run?'':' hidden')+' style="text-align:center;margin-top:16px;color:var(--muted)">Resting now: <b class="rleft" style="color:var(--fg)">'+mmss(Math.max(0,Math.ceil((REST.end-Date.now())/1000)))+'</b> left</div>'
@@ -2062,6 +2069,18 @@ function restSave(r){S.prefs.rest=r;mark('core')}
 /* Rest pill: press and hold (350 ms), then drag it anywhere. The spot is saved on this device as fractions of the
    screen (localStorage), so it survives rotation; the rest sheet has "Reset timer position". */
 const PILL_KEY='meso-log-pill';
+/* Gym card (owner, 2026-12-21): a photo or screenshot of the membership barcode, shown big on white for the front desk
+   scanner. Kept on this device only (localStorage CARD_KEY, never synced); cleared on sign out, account delete and
+   Erase all. Opened from the workout menu and More. Saved as a JPEG of at most 1200 px a side. */
+const CARD_KEY='meso-log-card',cardGet=()=>{try{return localStorage.getItem(CARD_KEY)}catch(e){return null}};
+function cardSheet(){const c=cardGet();
+  if(!c){sheet('<h2>Gym card</h2><p style="color:var(--muted)">Add a photo or screenshot of your membership barcode. It shows big on a white background so the front desk can scan it.</p><p style="color:var(--muted);font-size:14px">Stays on this phone only, never uploaded.</p><div class="foot"><button class="btn" data-act="close">Close</button><label class="btn pri" for="cardf" style="cursor:pointer">Add a photo</label><input id="cardf" type="file" accept="image/*" hidden data-chg="card"></div>');return}
+  sheet('<h2>Gym card</h2><div class="gcard"><img src="'+c+'" alt="Your gym membership barcode"></div><p style="color:var(--muted);font-size:14px;text-align:center;margin:8px 0 0">Turn your screen brightness up if it won’t scan.</p><div class="foot"><button class="btn bad" data-act="cardrm">Remove</button><label class="btn" for="cardf" style="cursor:pointer">Replace</label><input id="cardf" type="file" accept="image/*" hidden data-chg="card"><button class="btn pri" data-act="close">Done</button></div>')}
+function cardLoad(f){const u=URL.createObjectURL(f),im=new Image();
+  im.onload=()=>{URL.revokeObjectURL(u);const k=Math.min(1,1200/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);
+    const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(im,0,0,c.width,c.height);
+    try{localStorage.setItem(CARD_KEY,c.toDataURL('image/jpeg',.9));toast('Gym card saved');cardSheet()}catch(e){toast('Could not save that picture: not enough space')}};
+  im.onerror=()=>{URL.revokeObjectURL(u);toast('That file isn’t a picture')};im.src=u}
 const pillPos=()=>{try{const p=JSON.parse(localStorage.getItem(PILL_KEY));return p&&p.x>=0&&p.x<=1&&p.y>=0&&p.y<=1?p:null}catch(e){return null}};
 function pillAt(el,l,t){const w=el.offsetWidth,h=el.offsetHeight;
   el.style.left=Math.max(4,Math.min(innerWidth-w-4,l))+'px';el.style.top=Math.max(4,Math.min(innerHeight-h-4,t))+'px';el.style.bottom='auto';el.style.transform='none'}
@@ -2388,7 +2407,9 @@ wulog(el){const s=curSession(),x=s.exs[ctx(el).ei],wi=+el.closest('[data-wi]').d
   if(t.w==null||t.r==null){const p=lastWu(s,x.exId)[wi];if(p){if(t.w==null&&p.w!=null)t.w=p.w;if(t.r==null)t.r=p.r}}   // empty boxes take last time's grey hint
   if(!(t.r>0)){toast('Enter the reps');return}
   if(s.skipped){s.done=false;s.date=today();delete s.skipped}
-  t.done=true;t.at=Date.now();if(!s.date)s.date=today();fireworks('set');commit(s);render()},
+  t.done=true;t.at=Date.now();if(!s.date)s.date=today();fireworks('set');
+  if(!s.done&&x.wu.every(q=>q.done)&&x.sets.some(q=>!q.done))restStart();   // last warm-up done: rest before the first work set
+  commit(s);render()},
 wutog(el){const s=curSession(),x=s.exs[ctx(el).ei];if(x.wuc)delete x.wuc;else x.wuc=1;commit(s);render()},
 xwu(el){const s=curSession();if(el&&el.closest('[data-ei]'))ui.ei=ctx(el).ei;const x=s.exs[ui.ei];
   if(x.wu){if(x.wu.some(t=>t.done)){toast('Untick the warm-up sets first');return}delete x.wu}else x.wu=[{w:null,r:null,done:false}];commit(s);closeSheet();render()},
@@ -2487,6 +2508,10 @@ hroff(){closeSheet();hrStop()},
 hrlogon(){closeSheet();hrLogStart()},
 hrlogoff(){closeSheet();hrLogStop()},
 restopen(){restSheet()},
+gymcard(){cardSheet()},
+cardrm(){confirmSheet('Remove your gym card?','The picture is deleted from this phone. You can add it again any time.','cardrm2')},
+cardrm2(){try{localStorage.removeItem(CARD_KEY)}catch(e){}toast('Gym card removed');cardSheet()},
+restlast(el){const m=meso(),s=curSession(),on=!restLast(s);if(m.quick||!m.days[s.di]){s.restLast=on;commit(s)}else{m.days[s.di].restLast=on;mark('meso:'+m.id)}el.classList.toggle('on',on);el.setAttribute('aria-checked',on)},
 restonoff(el){const r=restPrefs();r.on=!r.on;restSave(r);el.classList.toggle('on',r.on);el.setAttribute('aria-checked',r.on);if(!r.on)restStop();render()},
 restadj(el){const r=restPrefs();r.secs=Math.max(15,Math.min(900,r.secs+ +el.dataset.v));restSave(r);restSheet()},
 restset(el){const r=restPrefs();r.secs=+el.dataset.v;restSave(r);restSheet()},
@@ -2501,8 +2526,8 @@ nerdtap(){const n=Date.now();ui.nt=(ui.nt&&n-ui.ntl<1500?ui.nt:0)+1;ui.ntl=n;if(
   toast(on?'Behind the scenes unlocked: find it in the workout menu':'Behind the scenes hidden')},
 nerd(){nerdSheet()},
 update(el){el.disabled=true;el.textContent='Updating…';Promise.race([flush(),new Promise(r=>setTimeout(r,2500))]).finally(()=>location.reload())},
-sessmenu(){if(meso().quick){sheet('<h2>Quick workout</h2><div class="menu">'+(curSession().done?'':'<button class="li" data-act="finish">'+I.check+'Finish workout</button>')+'<button class="li" data-act="daynote">'+I.note+'Workout note</button>'+(nerdOn()?'<button class="li" data-act="nerd">'+I.chart+'Behind the scenes</button>':'')+'<button class="li" data-act="addex">'+I.plus+'Add exercise</button><button class="li bad" data-act="delmeso" data-id="'+meso().id+'">'+I.trash+'Discard workout</button></div>');return}
-  sheet('<h2>Workout</h2><div class="menu">'+(curSession().done?'<button class="li" data-act="reopen">'+I.check+'Reopen workout</button>':'<button class="li" data-act="finish">'+I.check+'Finish workout</button>')+'<button class="li" data-act="daynote">'+I.note+'Workout note</button>'+(nerdOn()?'<button class="li" data-act="nerd">'+I.chart+'Behind the scenes</button>':'')+'<button class="li" data-act="prio">'+I.t_ex+'Muscle priorities</button><button class="li" data-act="addex">'+I.plus+'Add exercise</button><button class="li bad" data-act="resetday">'+I.trash+'Reset this day</button></div>')},
+sessmenu(){if(meso().quick){sheet('<h2>Quick workout</h2><div class="menu">'+(curSession().done?'':'<button class="li" data-act="finish">'+I.check+'Finish workout</button>')+'<button class="li" data-act="gymcard">'+I.card+'Gym card</button><button class="li" data-act="daynote">'+I.note+'Workout note</button>'+(nerdOn()?'<button class="li" data-act="nerd">'+I.chart+'Behind the scenes</button>':'')+'<button class="li" data-act="addex">'+I.plus+'Add exercise</button><button class="li bad" data-act="delmeso" data-id="'+meso().id+'">'+I.trash+'Discard workout</button></div>');return}
+  sheet('<h2>Workout</h2><div class="menu">'+(curSession().done?'<button class="li" data-act="reopen">'+I.check+'Reopen workout</button>':'<button class="li" data-act="finish">'+I.check+'Finish workout</button>')+'<button class="li" data-act="gymcard">'+I.card+'Gym card</button><button class="li" data-act="daynote">'+I.note+'Workout note</button>'+(nerdOn()?'<button class="li" data-act="nerd">'+I.chart+'Behind the scenes</button>':'')+'<button class="li" data-act="prio">'+I.t_ex+'Muscle priorities</button><button class="li" data-act="addex">'+I.plus+'Add exercise</button><button class="li bad" data-act="resetday">'+I.trash+'Reset this day</button></div>')},
 /* Reopen a finished (or skipped) workout: logged sets stay; it shows Finish again and keeps its date. */
 reopen(){const s=curSession();if(!s||!s.done)return;s.done=false;if(s.skipped){s.date=null;delete s.skipped}   // skipped: dated when a set is logged
  commit(s);closeSheet();render();toast('Workout reopened. Tap Finish when you are done.')},
@@ -2608,7 +2633,7 @@ async export(){
   sheet('<h2>Backup</h2><p style="color:var(--muted)">Saving files is not available here. Copy this text and keep it somewhere safe.</p><textarea id="f_exp" class="in" readonly style="min-height:160px;font-size:12px">'+esc(out)+'</textarea><div class="foot"><button class="btn" data-act="close">Close</button><button class="btn pri" data-act="copyexp">Copy</button></div>')},
 async copyexp(){const t=$('#f_exp');try{await navigator.clipboard.writeText(t.value);toast('Copied')}catch(e){t.select();toast('Press copy on your keyboard')}},
 resetall(){confirmSheet('Erase everything?','This deletes your plans, templates, custom exercises and settings from this device and your account.','doreset2')},
-doreset2(){const ids=S.mesos.map(m=>m.id);S=seedState();ids.forEach(i=>dirty.add('del:'+i));mark('core');ui.tab='workout';ui.tmp=null;closeSheet();render()},
+doreset2(){const ids=S.mesos.map(m=>m.id);try{localStorage.removeItem(CARD_KEY)}catch(e){}S=seedState();ids.forEach(i=>dirty.add('del:'+i));mark('core');ui.tab='workout';ui.tmp=null;closeSheet();render()},
 doimport(){try{const d=ui.imp;S={v:1,prefs:d.prefs||{unit:'lb',bw:200},exercises:d.exercises,templates:d.templates||[],mesos:d.mesos||[],activeMeso:d.activeMeso||null,track:d.track||{}};normalize();
   mark('core',...S.mesos.map(m=>'meso:'+m.id));ui.tmp=null;gotoPending();ui.tab='workout';closeSheet();render();toast('Backup imported')}catch(e){toast('Import failed')}}
 };
@@ -2657,6 +2682,7 @@ document.addEventListener('change',e=>{
   else if(k==='exty'){$('#w_ivl').hidden=el.value!=='ivl';$('#w_sets').hidden=el.value==='ivl'}
   else if(k==='barload'){S.prefs.barLoad=el.value;mark('core')}
   else if(k==='cx'){ui.cx=el.value;ui.chart=null;render()}
+  else if(k==='card'){const f=el.files&&el.files[0];if(f)cardLoad(f);el.value=''}
   else if(k==='import'){const f=el.files&&el.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);if(!d||!Array.isArray(d.exercises)||!Array.isArray(d.mesos||[]))throw 0;if(unsafeBackup(d)){toast('That backup has damaged or unsafe data, so it was not imported');console.warn('unsafe backup value at',unsafeBackup(d));return}ui.imp=d;confirmSheet('Replace your data?','This backup has '+(d.mesos||[]).length+' plans and '+(d.templates||[]).length+' templates. Importing replaces everything you have now.','doimport')}catch(err){toast('That file is not a Fit R Good backup')}};r.readAsText(f);el.value=''}
 });
 document.addEventListener('input',e=>{

@@ -138,6 +138,49 @@ const eq = (a, b, msg) => { const A = JSON.stringify(a), B = JSON.stringify(b); 
       eq(await p.evaluate(() => [!!(FW_LAST && FW_LAST.trophy), !!meso().fin]), [true, true], 'old finished plan: first banner tap plays the plan show');
       await ctx.close(); }
 
+    // ---- rest timer: after the last warm-up; after an exercise's last set only with the day's switch on ----
+    { const { ctx, p } = await fresh();
+      const resting = () => p.evaluate(() => REST.end > Date.now());
+      await p.evaluate(() => { S.prefs.rest = { on: true, secs: 90 }; const s = curSession(); s.exs[0].wu = [{ w: 20, r: 10 }, { w: 30, r: 5 }]; commit(s); render(); });
+      await p.evaluate(() => closeSheet());
+      await p.click('.set.wus[data-ei="0"][data-wi="0"] [data-act="wulog"]');
+      await p.evaluate(() => closeSheet());
+      eq(await resting(), false, 'first warm-up of two: no rest yet');
+      await p.evaluate(() => closeSheet());
+      await p.click('.set.wus[data-ei="0"][data-wi="1"] [data-act="wulog"]');
+      await p.evaluate(() => closeSheet());
+      eq(await resting(), true, 'last warm-up done: rest timer starts');
+      await p.evaluate(() => { restStop(); const s = curSession(); s.exs[0].sets.forEach((t, i) => { t.w = 50; t.r = 10; if (i < s.exs[0].sets.length - 1) t.done = true; }); commit(s); render(); });
+      const last = await p.evaluate(() => curSession().exs[0].sets.length - 1);
+      await tick(p, 0, last);
+      eq(await resting(), false, "exercise's last set, switch off: no rest");
+      await p.evaluate(() => { const s = curSession(); s.exs[0].sets[s.exs[0].sets.length - 1].done = false; restStop(); render(); closeSheet(); restSheet(); });
+      await p.click('#sheet [data-act="restlast"]');
+      eq(await p.evaluate(() => meso().days[curSession().di].restLast), true, 'switch saves on the plan day (every week)');
+      await tick(p, 0, last);
+      eq(await resting(), true, "exercise's last set, switch on: rest runs");
+      await p.evaluate(() => { restStop(); const s = curSession(); s.exs.forEach(x => x.sets.forEach(t => { t.w = 50; t.r = 10; t.done = true; })); const y = s.exs[s.exs.length - 1]; y.sets[y.sets.length - 1].done = false; commit(s); render(); });
+      await tick(p, (await p.evaluate(() => curSession().exs.length - 1)), (await p.evaluate(() => { const x = curSession().exs; return x[x.length - 1].sets.length - 1; })));
+      eq(await resting(), false, "workout's last set: never rests, switch or not");
+      await ctx.close(); }
+
+    // ---- gym card: device-only picture, shown big; removed on Erase all ----
+    { const { ctx, p } = await fresh();
+      await p.evaluate(() => { closeSheet(); ACT.sessmenu(); });
+      await p.click('#sheet [data-act="gymcard"]');
+      eq(await p.evaluate(() => !!document.querySelector('#sheet #cardf') && !document.querySelector('#sheet .gcard img')), true, 'no card yet: offers Add a photo');
+      const png = Buffer.from(await p.evaluate(() => { const c = document.createElement('canvas'); c.width = 60; c.height = 20; const g = c.getContext('2d'); for (let i = 0; i < 60; i += 4) g.fillRect(i, 0, 2, 20); return c.toDataURL('image/png').split(',')[1]; }), 'base64');   // a little barcode
+      await p.setInputFiles('#cardf', { name: 'card.png', mimeType: 'image/png', buffer: png });
+      await p.waitForFunction(() => document.querySelector('#sheet .gcard img'));
+      eq(await p.evaluate(() => [/^data:image\/jpeg/.test(localStorage.getItem('meso-log-card')), !JSON.stringify(S).includes('data:image')]), [true, true], 'card saved on the device only, not in synced data');
+      await p.reload(); await p.waitForTimeout(400);
+      await p.evaluate(() => { closeSheet(); ui.tab = 'more'; render(); });
+      await p.click('#app [data-act="gymcard"]');
+      eq(await p.evaluate(() => !!document.querySelector('#sheet .gcard img')), true, 'after reload, More → Gym card shows it');
+      await p.evaluate(() => ACT.doreset2());
+      eq(await p.evaluate(() => localStorage.getItem('meso-log-card')), null, 'Erase all removes the card');
+      await ctx.close(); }
+
     // ---- library upgrade from an older device copy (the hip thrust case) ----
     { const { ctx, p } = await fresh();
       await p.evaluate(() => {
