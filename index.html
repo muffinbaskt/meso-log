@@ -75,6 +75,8 @@ h1,h2,h3{margin:0;font-family:var(--font-display);font-weight:700;letter-spacing
 .chips{display:flex;gap:8px;flex-wrap:wrap;padding-block:10px 0}
 .chip{font-size:13px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;padding:3px 9px;border-radius:6px;background:var(--surface2);color:var(--muted)}
 .chip.hot{background:var(--accent-soft);color:var(--accent)}
+.npd{margin:8px 0;padding:10px 12px;border-radius:12px;background:var(--surface2)}.npd>b{font-size:16px}.npd>small{margin-left:8px;color:var(--muted)}
+.npx{display:flex;align-items:center;gap:8px;min-height:40px}.npx>span:first-child{flex:1}.npx .num{color:var(--muted);font-size:14px}
 .gcard{background:#fff;border-radius:12px;padding:14px;text-align:center}.gcard img{max-width:100%;max-height:60vh;display:inline-block}
 /* Plan complete banner on the workout screen: gold, full width, a slow shine so it can't be missed. */
 .pdone{display:flex;align-items:center;gap:12px;width:100%;margin-top:12px;padding:14px 14px;border:0;border-radius:14px;text-align:left;cursor:pointer;color:#2a1a00;
@@ -968,8 +970,20 @@ function applyMuscle(m,s,muscle){
 }
 // Which of last time's set positions plans set i: the same one, else the nearest earlier one with a result (-1 = none).
 function srcIdx(a,i){for(let j=Math.min(i,a.length-1);j>=0;j--)if(a[j])return j;return -1}
+/* Back after a break (owner, 2026-12-21): the last hard workout of an exercise more than BRK_DAYS before this one plans
+   from a 10% lower estimated max (5% for bodyweight exercises, where 10% of the total is a big jump), then the normal
+   rules climb back. Not on recovery weeks or quick workouts. Returns the days off, or 0. */
+const BRK_DAYS=21;
+function brkGap(m,wk,di,lp){if(m.quick||!lp||!lp.from||!lp.from.date||isDl(m,wk))return 0;
+  const s=m.sessions[wk+'-'+di],d=dayDiff(lp.from.date,(s&&s.date)||today());return d>BRK_DAYS?d:0}
+// Loaded exercises keep last time's (loadable) weight and lose reps so the estimate drops by k; planLoad then steps the
+// weight down in normal steps (scaling the weight gave 54 and 49.5 on dumbbells). Bodyweight kinds scale the total:
+// bodyweight-only reps follow from it and added weight / assistance snap to the step.
+function brkLp(lp,k,byReps){const R=q=>({...q,r:k*(30+q.r+lp.rir)-30-lp.rir}),f=v=>v==null?v:v*k,W=q=>({...q,tot:q.tot*k,ptot:f(q.ptot)});
+  const g=byReps?R:W;return {...g(lp),sets:lp.sets&&lp.sets.map(q=>q&&g(q))}}
 function makeEx(m,wk,di,exId,tplSets){
-  const e=ex(exId),o=(wk-1)*100+di,dl=isDl(m,wk),lp=lastPerf(exId,m,o),t=m.quick?(lp?lp.rir:QUICK_RIR):rirFor(m,wk);
+  const e=ex(exId),o=(wk-1)*100+di,dl=isDl(m,wk);let lp=lastPerf(exId,m,o);const brk=brkGap(m,wk,di,lp);if(brk&&!e.ivl)lp=brkLp(lp,e.bw?.95:.9,!e.bw);
+  const t=m.quick?(lp?lp.rir:QUICK_RIR):rirFor(m,wk);
   if(e.ivl)return ivlEx(e,m,o,dl);
   const prev=prevWith(m,exId,o,true);let base=prev?(prev.x.planned||prev.x.sets.length):tplSets;let swap=false;
   if(prev&&prev.x.joint>=2){base=Math.max(1,base-1);swap=prev.x.joint>=3}
@@ -981,7 +995,7 @@ function makeEx(m,wk,di,exId,tplSets){
   const planAt=i=>{const j=srcIdx(ps,i);return j<0?p:ps[j]};
   // Set types carry over to the same set position from last time.
   const types=prev?prev.x.sets.map(t=>t.ty):[];
-  return {exId,note:'',side:mode.side,bar:mode.bar,...(mode.lm?{lm:true}:{}),...(mode.abw!=null?{abw:mode.abw}:{}),...(mode.assist?{assist:true}:{}),...(mode.plus?{plus:true}:{}),...(mode.bwo?{bwo:true}:{}),...(lp&&lp.hold&&!dl?{hold:true}:{}),base,planned:base,joint:null,swap,sets:Array.from({length:base},(_,i)=>{const q=planAt(i);return withType({w:q.w,r:q.r,pw:q.w,pr:q.r,...(q.rf!=null?{prf:q.rf}:{}),done:false},types[i])})};
+  return {exId,note:'',side:mode.side,bar:mode.bar,...(mode.lm?{lm:true}:{}),...(mode.abw!=null?{abw:mode.abw}:{}),...(mode.assist?{assist:true}:{}),...(mode.plus?{plus:true}:{}),...(mode.bwo?{bwo:true}:{}),...(lp&&lp.hold&&!dl?{hold:true}:{}),...(brk&&!e.ivl?{brk}:{}),base,planned:base,joint:null,swap,sets:Array.from({length:base},(_,i)=>{const q=planAt(i);return withType({w:q.w,r:q.r,pw:q.w,pr:q.r,...(q.rf!=null?{prf:q.rf}:{}),done:false},types[i])})};
 }
 /* Recalculate plan: re-plans the unlogged sets of a session exercise from the latest history, as a fresh workout
    would. Logged sets, the set count and set types stay. Weights are converted into this exercise's own weight entry
@@ -1004,6 +1018,7 @@ function replanEx(m,s,x){
     t.w=q.w;t.r=q.r;t.pw=q.w;t.pr=q.r;if(q.prf!=null)t.prf=q.prf;else delete t.prf;delete t.pr0;delete t.pb;delete t.pe1});
   if(f.swap)x.swap=true;
   if(f.hold)x.hold=true;else delete x.hold;
+  if(f.brk)x.brk=f.brk;else delete x.brk;
   return n;
 }
 /* Behind the scenes (secret nerd menu): rebuilds why a workout looks the way it does, from the same rules.
@@ -1442,6 +1457,7 @@ function viewWorkout(){
     let o=(x.abw!=null?'<button class="bwchip" data-act="bwday">Bodyweight '+fmt(x.abw)+' '+unit()+' <span>· update</span></button>':'')+'<div class="ex-h"><div class="grow"><h3>'+(tag?'<span class="sstag">'+tag+'</span>':'')+esc(e.name)+(s.done&&!x.sets.some(t=>t.done)?'<span class="tag skip">Skipped</span>':'')+'</h3><p>'+(x.ivl?'Interval · every '+x.secs+' s · '+x.sets.length+' rounds':x.bwo?'Bodyweight':x.plus?'Bodyweight + weight · enter the added weight':esc(e.equip||'')+(x.side?(x.lm?' · landmine':' · one end')+(x.bar>0?' + '+fmt(x.bar)+' '+unit()+' bar':''):'')+(x.assist?' · weight is the assistance':''))+(x.ivl?'':' · '+e.lo+'–'+e.hi+' reps')+'</p>'+(hasNote(x)?((d)=>'<button class="notechip'+(d?' due':'')+'" data-act="noteopen">'+I.note+(d?'Read note':'Note')+'</button>')(noteDue(s,ei)):'')+(!x.ivl&&!x.wu&&!s.done&&!m.practice&&!x.sets.some(t=>t.done)?'<button class="notechip" data-act="xwu">'+I.plus+'Warm-up</button>':'')+'</div><button class="ib" data-act="exhist" aria-label="History">'+I.hist+'</button><button class="ib" data-act="exmenu" aria-label="Exercise menu">'+I.kebab+'</button></div>';
     if(x.swap)o+='<div class="flag">Severe joint pain last time. Consider replacing this exercise.</div>';
     if(x.hold&&!x.sets.some(t=>t.done))o+='<div class="flag">Same weight as last time: you rated your form Poor. Focus on clean reps.</div>';
+    if(x.brk&&!x.sets.some(t=>t.done))o+='<div class="flag">Back after '+(x.brk<56?Math.floor(x.brk/7)+' weeks':Math.round(x.brk/30)+' months')+' off this one: starting about '+(ex(x.exId).bw?'5':'10')+'% lighter. It builds back up from how these sets go.</div>';
     return o};
   // Warm-up: a mini exercise above the real one. Blank boxes (last time's warm-up shows as grey hints), + Add set,
   // and none of it counts toward progress, records, set totals or prompts.
@@ -1833,7 +1849,7 @@ function newPlanSheet(){ui.np={days:BLANK_WD[4].slice()};
    +WD.map((d,i)=>'<button class="'+(ui.np.days.includes(i)?'on':'')+'" data-act="npday" data-v="'+i+'" aria-label="'+d+'">'+d.slice(0,3)+'</button>').join('')
    +'</div><p id="np_n" style="text-align:center;color:var(--muted);font-size:14px;margin:10px 0 0">4 days a week</p><p style="color:var(--muted);font-size:14px">Each day starts empty. Exercises you add on a day come back on that day every week.</p>'
    +'<div class="foot"><button class="btn" data-act="npstep" data-v="1">Back</button><button class="btn pri" id="np_next" data-act="npstep" data-v="3">Next</button></div></div>'
-   +'<div id="np3" hidden><div class="field"><label for="f_mn">Name your plan</label><input id="f_mn" class="in" value="" placeholder="My plan"></div><p id="np_sum" style="color:var(--muted);font-size:14px;margin:0"></p>'
+   +'<div id="np3" hidden><div class="field"><label for="f_mn">Name your plan</label><input id="f_mn" class="in" value="" placeholder="My plan"></div><p id="np_sum" style="color:var(--muted);font-size:14px;margin:0"></p><div id="np_prev"></div>'
    +'<button class="btn" data-act="npmore" style="margin-top:12px">More options</button><div id="np_more" hidden>'
    +'<div class="two"><div class="field"><label for="f_mw">Weeks</label><select id="f_mw" class="in">'+[4,5,6,7,8].map(n=>'<option'+(n===5?' selected':'')+'>'+n+'</option>').join('')+'</select></div><div class="field"><label for="f_ms">Start date</label><input id="f_ms" type="date" class="in" value="'+today()+'"></div></div>'
    +'<div class="field"><label for="f_mr">How hard each week gets</label><select id="f_mr" class="in"><option value="std">Standard: 3 → 0 reps left in the tank</option><option value="test">Start with a test week: 0–1, then 2 → 0</option></select></div>'
@@ -1842,9 +1858,15 @@ function newPlanSheet(){ui.np={days:BLANK_WD[4].slice()};
   sheet(h)}
 // Step 1 choice: remember it, fill in a copied plan's weeks and difficulty, then go to days (blank) or name.
 function npStart(v){$('#f_mt').value=v;ui.np.from=v;const src=v.startsWith('m:')?S.mesos.find(z=>z.id===v.slice(2)):null,t=S.templates.find(z=>z.id===v);
+  ui.np.copy=src?copyDays(src):null;npPrev();
   if(src){$('#f_mw').value=String(src.weeks);$('#f_mr').value=src.style||'std'}
   $('#f_mn').placeholder=src?src.name:t?t.name.replace(/ \(sample\)/,''):'My plan';
   npStep(v?3:2)}
+/* Copy preview (owner, 2026-12-21): each day's exercises and set counts as they will be copied (ui.np.copy, from
+   copyDays), each with ✕ to leave it out of the new plan. Weights are not shown: they are worked out when each workout opens. */
+function npPrev(){const el=$('#np_prev');if(!el)return;const c=ui.np.copy;if(!c){el.innerHTML='';return}
+  el.innerHTML='<div class="sec">What gets copied</div><p style="color:var(--muted);font-size:14px;margin:0 0 6px">Tap ✕ to leave an exercise out. You can still add or change exercises later.</p>'
+    +c.map((d,di)=>'<div class="npd"><b>'+esc(d.name)+'</b><small>'+WD[d.weekday].slice(0,3)+'</small>'+(d.items.length?d.items.map((it,i)=>'<div class="npx"><span>'+esc((ex(it.exId)||{}).name||'?')+'</span><span class="num">'+it.sets+' set'+(it.sets>1?'s':'')+'</span><button class="ib" data-act="npdrop" data-d="'+di+'" data-i="'+i+'" aria-label="Leave out '+esc((ex(it.exId)||{}).name||'')+'">'+I.x+'</button></div>').join(''):'<div class="npx"><span style="color:var(--muted)">No exercises: add them on the day</span></div>')+'</div>').join('')}
 // 0 = back from the name step (to days for blank, else to the start choice).
 function npStep(n){if(n===0)n=ui.np.from?1:2;['np1','np2','np3'].forEach((id,i)=>$('#'+id).hidden=i!==n-1);
   if(n===3){const src=(ui.np.from||'').startsWith('m:'),t=S.templates.find(z=>z.id===ui.np.from);
@@ -2561,13 +2583,14 @@ pickex(el){const p=ui.pick,id=el.dataset.id,m=meso(),s=curSession();
 /* mesos */
 newmeso(){newPlanSheet()},
 npstart(el){npStart(el.dataset.v)},
+npdrop(el){const d=ui.np.copy&&ui.np.copy[+el.dataset.d];if(!d)return;d.items.splice(+el.dataset.i,1);const sc=$('#sheet .panel').scrollTop;npPrev();$('#sheet .panel').scrollTop=sc},
 npday(el){const d=+el.dataset.v,a=ui.np.days;ui.np.days=a.includes(d)?a.filter(x=>x!==d):a.concat(d);el.classList.toggle('on');const n=ui.np.days.length;$('#np_n').textContent=n?n+' day'+(n>1?'s':'')+' a week':'Pick at least one day';$('#np_next').disabled=!n},
 npstep(el){npStep(+el.dataset.v)},
 npmore(el){$('#np_more').hidden=false;el.remove()},
 mesocreate(){const tid=$('#f_mt').value,src=tid.startsWith('m:')?S.mesos.find(z=>z.id===tid.slice(2)):null,t=src?null:S.templates.find(z=>z.id===tid);
   if(tid&&!src&&(!t||!t.days.length)){toast('That template has no days');return}
   if(tid.startsWith('m:')&&!src){toast('That plan is gone');return}
-  const days=src?copyDays(src):t?clone(t.days).sort((a,b)=>a.weekday-b.weekday):pickDays(ui.np.days);
+  const days=src?(ui.np&&ui.np.copy?clone(ui.np.copy):copyDays(src)):t?clone(t.days).sort((a,b)=>a.weekday-b.weekday):pickDays(ui.np.days);
   const m={id:rid(),name:$('#f_mn').value.trim()||(src?src.name:t?t.name.replace(/ \(sample\)/,''):'My plan'),weeks:+$('#f_mw').value,start:$('#f_ms').value||today(),days,sessions:{},created:Date.now(),template:src?'Copy of '+src.name:t?t.name:'Blank',style:$('#f_mr').value==='test'?'test':'std'};
   if(src?src.blank:!t)m.blank=true;   // a copy keeps the source's day behavior (blank days follow what you log)
   const pm=plans().pop();if(pm&&pm.prio&&Object.keys(pm.prio).length)m.prio=clone(pm.prio);

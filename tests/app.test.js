@@ -181,6 +181,18 @@ const eq = (a, b, msg) => { const A = JSON.stringify(a), B = JSON.stringify(b); 
       eq(await p.evaluate(() => localStorage.getItem('meso-log-card')), null, 'Erase all removes the card');
       await ctx.close(); }
 
+    // ---- copy preview: shows each day's exercises; ✕ leaves one out of the new plan ----
+    { const { ctx, p } = await fresh();
+      const src = await p.evaluate(() => { const m = meso(); m.days[0].items[0].sets = 4; return { id: m.id, n0: m.days[0].items.length, first: m.days[0].items[0].exId, second: m.days[0].items[1].exId }; });
+      await p.evaluate(() => { closeSheet(); newPlanSheet(); });
+      await p.click(`#sheet [data-act="npstart"][data-v="m:${src.id}"]`);
+      eq(await p.evaluate(() => [document.querySelectorAll('#np_prev .npd').length === meso().days.length, document.querySelectorAll('#np_prev .npd')[0].querySelectorAll('.npx').length]), [true, src.n0], 'preview lists every day and its exercises');
+      await p.click('#np_prev [data-act="npdrop"][data-d="0"][data-i="0"]');
+      eq(await p.evaluate(() => document.querySelectorAll('#np_prev .npd')[0].querySelectorAll('.npx').length), src.n0 - 1, '✕ removes it from the preview');
+      await p.evaluate(() => ACT.mesocreate());
+      eq(await p.evaluate(s => { const m = meso(); return [m.days[0].items.length === s.n0 - 1, m.days[0].items[0].exId === s.second, S.mesos.find(z => z.id === s.id).days[0].items.length === s.n0]; }, src), [true, true, true], 'new plan leaves it out; the old plan is untouched');
+      await ctx.close(); }
+
     // ---- library upgrade from an older device copy (the hip thrust case) ----
     { const { ctx, p } = await fresh();
       await p.evaluate(() => {

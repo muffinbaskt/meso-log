@@ -8,7 +8,7 @@ const src = html.match(/<script>([\s\S]*?)<\/script>/)[1];
 eval(src + `
 ;globalThis.T = {
   get S() { return S }, set S(v) { S = v },
-  seedState, buildSession, applyMuscle, setDelta, distribute, planLoad, rirFor, ex, nextPending, planDone, planStats,
+  seedState, buildSession, applyMuscle, setDelta, distribute, planLoad, rirFor, ex, nextPending, planDone, planStats, brkGap,
   exHistory, lastPerf, loadMode, totOf, dayDiff, deriveSoreness, dueSoreness, trackWorked, normalize, today, e1rm, vsPlan, matchTargets, withType, makeEx, convertUnits, blankDays, syncDay, upgradeLib, libEx, LIB, quickMeso, isDl, unsafeBackup, setBodyweight, usesBw, ivlNext, applyMuscle, ssGroups, prioDelta, reorderItems, replaceItem, dropUntouched, noteDue, hasNote, filterEx, loggedIds, blankFilter, removeItem, parseHr, addHr, hrAvg, replanEx, planSet, explainMuscle, explainEx, srcIdx, reweigh, copyDays, pickDays, platesFor, recordOf, hrZone
 };`);
 
@@ -527,12 +527,12 @@ eq(T.prioDelta(-2, 'maint', 3, 3), -2, 'maintain still removes');
   eq([T.rirFor(q, 1), T.isDl(q, 1), T.isDl({ weeks: 5 }, 5)], [2, false, true], 'no deload in a quick workout; it assumes 2 RIR');
   q.created = 1000; T.S.mesos.push(q);
   eq(T.makeEx(q, 1, 0, 'bench-press-wide-grip', 3).sets[0].w, null, 'first time ever: no weight to suggest');
-  q.sessions['1-0'] = { wk: 1, di: 0, key: '1-0', date: '2026-10-01', done: true, fb: {}, exs: [{ exId: 'bench-press-wide-grip', side: false, bar: 0, sets: [{ w: 185, r: 8, done: true }, { w: 185, r: 7, done: true }] }] };
+  q.sessions['1-0'] = { wk: 1, di: 0, key: '1-0', date: T.today(), done: true, fb: {}, exs: [{ exId: 'bench-press-wide-grip', side: false, bar: 0, sets: [{ w: 185, r: 8, done: true }, { w: 185, r: 7, done: true }] }] };
   const q2 = T.quickMeso(); q2.created = 2000; T.S.mesos.push(q2);
   const x = T.makeEx(q2, 1, 0, 'bench-press-wide-grip', 3);
   eq([x.sets.length, x.sets[0].w, x.sets[0].r], [3, 185, 8], 'the next quick workout repeats the best set from last time');
   const h = T.exHistory('bench-press-wide-grip');
-  eq([h.length, h[0].quick, h[0].date], [1, true, '2026-10-01'], 'quick workout sets show in the exercise history');
+  eq([h.length, h[0].quick, h[0].date], [1, true, T.today()], 'quick workout sets show in the exercise history');
   const m = { id: 'm', name: 'Block', weeks: 5, days: UL, sessions: {}, created: 3000, style: 'std' }; T.S.mesos.push(m);
   eq(T.makeEx(m, 1, 0, 'bench-press-wide-grip', 3).sets[0].w, 185, 'a mesocycle started later picks up the weight from a quick workout');
   const mOld = { id: 'o', name: 'Old', weeks: 5, days: UL, sessions: {}, created: 500, style: 'std' }; T.S.mesos.push(mOld);
@@ -672,5 +672,21 @@ eq([90, 95, 114, 133, 152, 171, 200].map(b => T.hrZone(b, 190)), [-1, 0, 1, 2, 3
   eq([ps.done, ps.skipped, ps.sets, ps.reps, ps.vol], [4, 2, 4, 31, 1000 + 1100 + 840 + 180], 'plan totals: skipped counted apart, every logged set counts');
   eq(ps.gains.map(g => [g.exId === sq.id, Math.round(g.first), Math.round(g.last), g.pct]), [[true, 133, 147, 10]], 'gains: first vs best later hard workout, recovery week left out');
   T.S = S0; }
+// back after a break: last hard workout > 21 days before -> plan from a 10% lower estimate (5% bodyweight); flag shown
+{ T.S = T.seedState(); T.normalize();
+  const old = { id: 'o1', name: 'old', weeks: 5, start: '2026-01-01', days: JSON.parse(JSON.stringify(UL)), sessions: {}, created: 1, template: 'x' };
+  const mm = { id: 'n1', name: 'new', weeks: 5, start: '2026-03-01', days: JSON.parse(JSON.stringify(UL)), sessions: {}, created: 2, template: 'x' };
+  T.S.mesos.push(old, mm); T.S.activeMeso = 'n1';
+  const exId = mm.days[0].items[0].exId, e = T.ex(exId); e.lo = 8; e.hi = 12; e.inc = 5; e.load = 'total'; e.bw = false;
+  old.sessions['4-0'] = { wk: 4, di: 0, key: '4-0', done: true, date: '2026-02-01', fb: {}, exs: [{ exId, side: false, bar: 0, planned: 1, base: 1, sets: [{ w: 100, r: 10, done: true }] }] };
+  const at = d => { mm.sessions['1-0'] = { wk: 1, di: 0, key: '1-0', date: d, fb: {}, exs: [] }; const x = T.makeEx(mm, 1, 0, exId, 1); return [x.brk || 0, x.sets[0].w, x.sets[0].r]; };
+  eq(at('2026-02-15'), [0, 100, 7], '2 weeks later: no change (100 x 7 at 3 left)');
+  eq(at('2026-03-01'), [28, 90, 7], '4 weeks later: about 10% lighter, flagged with the days off');
+  mm.sessions['5-0'] = { wk: 5, di: 0, key: '5-0', date: '2026-03-01', fb: {}, exs: [] };
+  old.sessions['4-0'].exs[0].sets = [{ w: 60, r: 10, done: true }, { w: 60, r: 9, done: true }, { w: 55, r: 10, done: true }];
+  { mm.sessions['1-0'] = { wk: 1, di: 0, key: '1-0', date: '2026-03-01', fb: {}, exs: [] }; const ws = T.makeEx(mm, 1, 0, exId, 3).sets.map(t => t.w);
+    eq([ws.every(w => w % 5 === 0), ws[0] < 60], [true, true], 'lighter weights stay on the step (no 54 or 49.5)'); }
+  eq(T.brkGap(mm, 5, 0, { from: { date: '2026-02-01' } }), 0, 'never on the recovery week');
+  eq(T.brkGap({ ...mm, quick: true }, 1, 0, { from: { date: '2025-01-01' } }), 0, 'never in a quick workout'); }
 console.log(ok + ' passed, ' + bad + ' failed');
 process.exit(bad ? 1 : 0);
