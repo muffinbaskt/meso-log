@@ -326,6 +326,17 @@ textarea.in{height:auto;min-height:90px;padding:10px 12px}
 .bars div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:2px;font-size:11px;color:var(--dim)}
 .bars i{display:block;width:10px;border-radius:4px 4px 0 0;background:var(--accent);min-height:2px}
 .bars i.z{background:var(--line)}
+.rrow{display:block;width:100%;text-align:left;padding:10px 0 12px;border-top:1px solid var(--line)}.rrow:first-of-type{border-top:0}
+.rrow .rh{display:flex;align-items:center;justify-content:space-between;gap:8px}.rrow .mb{margin:0}
+.rrow .rv{font-size:14px;font-weight:600;color:var(--fg);text-align:right}.rrow .rv small{display:block;font-weight:400;font-size:12px;color:var(--muted)}
+.rtrack{position:relative;height:12px;margin-top:9px;border-radius:6px;background:var(--surface2)}
+.rtrack i{position:absolute;left:0;top:0;bottom:0;border-radius:6px;background:var(--accent);min-width:3px}.rtrack i.over{background:var(--bad)}.rtrack i.cut{background:repeating-linear-gradient(-45deg,var(--bad) 0 5px,transparent 5px 8px)}
+.rtrack b{position:absolute;top:-4px;bottom:-4px;width:3px;margin-left:-1.5px;background:var(--fg);border-radius:1px}
+.rrat{display:flex;height:6px;gap:2px;margin-top:6px;border-radius:3px;overflow:hidden}.rrat span{display:block}
+.rs0{background:var(--ok)}.rs1{background:color-mix(in srgb,var(--ok) 45%,var(--surface2))}.rs2{background:var(--warn)}.rs3{background:var(--bad)}
+.rleg{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--muted);margin-top:10px}.rleg span{display:inline-flex;align-items:center;gap:5px}.rleg i{display:inline-block;width:10px;height:10px;border-radius:3px}.rleg i.tk{width:3px;height:12px;background:var(--fg)}
+.raxis{display:flex;justify-content:space-between;font-size:11px;color:var(--dim);margin:2px 0 -2px}
+.rlist{margin:6px 0 0;padding:0;list-style:none}.rlist li{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:14px}.rlist li span:last-child{color:var(--muted);text-align:right}
 .toast{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:60;background:var(--fg);color:var(--bg);padding:10px 16px;border-radius:10px;font-weight:600;font-size:14px;max-width:86%;text-align:center}
 .toast[hidden]{display:none}
 .restpill{position:fixed;left:50%;bottom:calc(76px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:55;display:flex;align-items:center;gap:4px;padding:4px 4px 4px 14px;border-radius:24px;background:var(--surface);border:1.5px solid var(--accent);box-shadow:0 6px 20px rgb(0 0 0/.25)}
@@ -775,7 +786,7 @@ function seedState(){
     {name:'Chest/Tri',weekday:4,items:[it('Dumbbell Press (Flat)',4),it('Dumbbell Overhead Extension',3),it('Pushup (Deficit)',4)]},
     {name:'Back/Bicep',weekday:5,items:[it('Pullup (Parallel Grip)',3),it('Dumbbell Row (Single-Arm, Supported)',3),it('Dumbbell Curl (Alternating)',3),it('Dumbbell Leaning Shrug (Traps)',3)]},
     {name:'Legs of Again Death',weekday:6,items:[it('Bulgarian Split Squat (Quad-Focused)',3),it('Goblet Squat',3),it('Barbell Hip Thrust',3)]}]}];
-  return {v:1,prefs:{unit:'lb',bw:200,bar:45,barLoad:'total',needsSetup:true},exercises,templates,mesos:[],activeMeso:null,track:{},libv:LIB_V};
+  return {v:1,prefs:{unit:'lb',bw:200,bar:45,barLoad:'total',needsSetup:true},exercises,templates,mesos:[],activeMeso:null,track:{},slog:[],libv:LIB_V};
 }
 let S=seedState();
 const rid=()=>Math.random().toString(36).slice(2,10);
@@ -1230,8 +1241,39 @@ function unsafeBackup(d,path){path=path||'backup';
    Yes: ask again tomorrow. No: stop until that muscle is trained again. */
 const SORE_LBL=['Never got sore','Recovered early','Recovered just in time','Still sore'];
 const dayDiff=(a,b)=>{const p=s=>{const [y,m,d]=s.split('-').map(Number);return Date.UTC(y,m-1,d)};return Math.round((p(b)-p(a))/864e5)};
-function normalize(){S.track=S.track||{};S.prefs=Object.assign({unit:'lb',bw:200,bar:45,barLoad:'total'},S.prefs||{});return upgradeLib(S)}
-function trackWorked(mu){S.track[mu]={workedOn:today(),status:'open',asked:[],lastAsked:null,healedOn:null}}
+function normalize(){S.track=S.track||{};S.slog=S.slog||[];S.prefs=Object.assign({unit:'lb',bw:200,bar:45,barLoad:'total'},S.prefs||{});return upgradeLib(S)}
+/* Training a muscle again closes its check-in cycle; answered cycles are kept in S.slog for the recovery chart:
+   {mu, w: trained, h: day it was no longer sore (null if still sore), s: 1 if it got sore, n: next trained}. */
+const SLOG_MAX=1500;
+function trackWorked(mu){const o=S.track[mu],d=today();
+  if(o&&o.workedOn<d&&o.asked.length){S.slog=S.slog||[];S.slog.push({mu,w:o.workedOn,h:o.healedOn||null,s:o.asked.some(a=>a.sore)?1:0,n:d});if(S.slog.length>SLOG_MAX)S.slog.splice(0,S.slog.length-SLOG_MAX)}
+  S.track[mu]={workedOn:d,status:'open',asked:[],lastAsked:null,healedOn:null}}
+// Undo of trackWorked (the muscle's only set of today unticked): drop the cycle it closed.
+function untrackWorked(mu,o){const L=S.slog||[],i=o?L.findIndex(c=>c.mu===mu&&c.w===o.workedOn&&c.n===today()):-1;if(i>=0)L.splice(i,1)}
+/* Recovery cycles of a muscle, oldest first: d = days until no longer sore (0 = never got sore); cut = still sore when
+   trained again, so d is only a lower bound. Includes the current cycle once it has healed. */
+function recCycles(mu){
+  const out=(S.slog||[]).filter(c=>c.mu===mu).map(c=>({w:c.w,d:!c.s?0:dayDiff(c.w,c.h||c.n),cut:!!(c.s&&!c.h),n:c.n}));
+  const t=S.track&&S.track[mu];
+  if(t&&t.status==='healed'&&t.asked.length)out.push({w:t.workedOn,d:t.asked.some(a=>a.sore)?dayDiff(t.workedOn,t.healedOn):0,cut:false,n:null});
+  return out}
+/* Per muscle: average recovery days from check-ins, usual days between sessions (median gap, breaks over 14 days left
+   out), soreness answers at the start of each session [never, early, just in time, still sore], and days sore so far
+   when a check is still open and sore. Only muscles with something to show. */
+function recoveryStats(){
+  const dates={},rat={};
+  for(const m of S.mesos){if(m.practice)continue;for(const s of Object.values(m.sessions||{})){
+    if(s.date&&!s.skipped)for(const x of s.exs){const mu=muscleOf(x);if(mu&&x.sets.some(t=>t.done))(dates[mu]=dates[mu]||new Set()).add(s.date)}
+    for(const mu in s.fb||{}){const v=s.fb[mu]&&s.fb[mu].sor;if(v>=0&&v<=3)(rat[mu]=rat[mu]||[0,0,0,0])[v]++}}}
+  const out=[];
+  for(const M of MUSCLES){const mu=M.id,cyc=recCycles(mu),r=rat[mu]||[0,0,0,0],t=S.track&&S.track[mu];
+    const ds=[...(dates[mu]||[])].sort(),gaps=[];for(let i=1;i<ds.length;i++){const g=dayDiff(ds[i-1],ds[i]);if(g>0&&g<=14)gaps.push(g)}
+    gaps.sort((a,b)=>a-b);const gap=gaps.length?(gaps.length%2?gaps[gaps.length>>1]:(gaps[gaps.length/2-1]+gaps[gaps.length/2])/2):null;
+    const now=t&&t.status==='open'&&t.asked.some(a=>a.sore)?dayDiff(t.workedOn,today()):null;
+    if(!cyc.length&&!r.some(Boolean)&&now==null)continue;
+    const avg=cyc.length?Math.round(cyc.reduce((a,c)=>a+c.d,0)/cyc.length*10)/10:null;
+    out.push({mu,n:cyc.length,avg,cut:cyc.filter(c=>c.cut).length,never:cyc.filter(c=>c.d===0).length,gap,rat:r,now,cyc})}
+  return out}
 function dueSoreness(){const d=today();return MUSCLES.filter(m=>{const t=S.track&&S.track[m.id];return t&&t.status==='open'&&t.workedOn<d&&t.lastAsked!==d})}
 /* Turn the check-in history of a muscle into the 0 to 3 soreness rating, or null when there is not enough to go on. */
 function deriveSoreness(mu){
@@ -1264,14 +1306,14 @@ const sessCounts=s=>{let d=0,t=0;for(const x of s.exs){t+=x.sets.length;d+=x.set
 <script>
 /* ================================ STORAGE ================================ */
 // Data lives in localStorage on the device. Signed in, it also syncs to Supabase:
-// table user_core (one row: prefs, exercises, templates, activeMeso, track) and table mesos (one row per mesocycle).
+// table user_core (one row: prefs, exercises, templates, activeMeso, track, slog) and table mesos (one row per mesocycle).
 // The publishable key is meant to be public. Row level security (supabase/schema.sql) limits each user to their own rows.
 const SB_URL='https://zatngvydcqwlilmhafxj.supabase.co';
 const SB_KEY='sb_publishable_1Vt9AiHDJd6eVuGxOuqw1Q_bKeqDNG6';
 const LSKEY='meso-log-v1',LSOWNER='meso-log-owner',LSMODE='meso-log-mode';
 let PRAC=null;   // practice workout sandbox: {S (the real data), tab, wk, di} while one is open
 let sb=null,USER=null,READY=false,STATUS='local',dirty=new Set(),saveT=null,flushing=false,again=false,lastErr=null;
-const coreData=()=>({v:S.v,libv:S.libv,prefs:S.prefs,exercises:S.exercises,templates:S.templates,activeMeso:S.activeMeso,track:S.track||{},mesoIds:S.mesos.map(m=>m.id)});
+const coreData=()=>({v:S.v,libv:S.libv,prefs:S.prefs,exercises:S.exercises,templates:S.templates,activeMeso:S.activeMeso,track:S.track||{},slog:S.slog||[],mesoIds:S.mesos.map(m=>m.id)});
 const clone=o=>JSON.parse(JSON.stringify(o));
 const ok=r=>{if(r.error)throw r.error;return r.data};
 function saveLocal(){if(PRAC)return;try{localStorage.setItem(LSKEY,JSON.stringify(S));if(USER&&READY)localStorage.setItem(LSOWNER,USER.id)}catch(e){}}
@@ -1317,7 +1359,7 @@ async function initStorage(){
     if(core){
       const d=core.data;
       const ms=ok(await sb.from('mesos').select('data').eq('user_id',USER.id));
-      S={v:1,libv:d.libv,prefs:d.prefs||S.prefs,exercises:d.exercises||S.exercises,templates:d.templates||S.templates,activeMeso:d.activeMeso||null,track:d.track||{},mesos:ms.map(x=>x.data)};
+      S={v:1,libv:d.libv,prefs:d.prefs||S.prefs,exercises:d.exercises||S.exercises,templates:d.templates||S.templates,activeMeso:d.activeMeso||null,track:d.track||{},slog:d.slog||[],mesos:ms.map(x=>x.data)};
       S.mesos.sort((a,b)=>a.created-b.created);
       READY=true;STATUS='account';saveLocal();
     }else{
@@ -1572,7 +1614,7 @@ function viewMore(){
   let h='<div class="page-h gut"><h1 data-act="nerdtap">More</h1></div><div class="gut">';
   h+='<button class="li" data-act="tour"><div><b>How to use this app</b><small>A one-minute walkthrough, and a practice workout</small></div><span class="chev">'+I.chev+'</span></button>';
   h+='<button class="li" data-act="gymcard"><div><b>Gym card</b><small>'+(cardGet()?'Your membership barcode, for the front desk':'Add your membership barcode to scan in at the front desk')+'</small></div><span class="chev">'+I.chev+'</span></button>';
-  h+='<button class="li" data-act="subprog"><div><b>Progress</b><small>Strength trends and weekly sets per muscle</small></div><span class="chev">'+I.chev+'</span></button>';
+  h+='<button class="li" data-act="subprog"><div><b>Progress</b><small>Strength trends, recovery and weekly sets per muscle</small></div><span class="chev">'+I.chev+'</span></button>';
   h+='<div class="sec">Settings</div><div class="card" style="margin-top:0"><div class="two"><div class="field" style="margin:0"><label for="s_unit">Weight unit</label><select id="s_unit" class="in" data-chg="unit"><option value="lb"'+(unit()==='lb'?' selected':'')+'>lb</option><option value="kg"'+(unit()==='kg'?' selected':'')+'>kg</option></select></div><div class="field" style="margin:0"><label for="s_bw">Bodyweight</label><input id="s_bw" class="in" inputmode="decimal" data-chg="bw" value="'+fmt(S.prefs.bw)+'"></div></div><div class="two" style="margin-top:12px"><div class="field" style="margin:0"><label for="s_bar">Bar weight</label><input id="s_bar" class="in" inputmode="decimal" data-chg="bar" value="'+fmt(S.prefs.bar)+'"></div><div class="field" style="margin:0"><label for="s_bl">Barbell entry</label><select id="s_bl" class="in" data-chg="barload"><option value="total"'+(S.prefs.barLoad!=='side'?' selected':'')+'>Total weight</option><option value="side"'+(S.prefs.barLoad==='side'?' selected':'')+'>One end only</option></select></div></div><p>Barbell entry is how you type weight on barbell exercises. One end only leaves out the bar and the other end, and the app adds them back for progression. You can override it per exercise from the exercise menu. Changing the unit converts every weight you have entered.</p></div>';
   h+='<div class="card" style="margin-top:10px">'+soundSw()+'</div>';
   h+=soreStatus();
@@ -1649,6 +1691,42 @@ function ivlHist(exId){
   out.sort((a,b)=>b.k-a.k);
   sheet('<h2>'+esc(ex(exId).name)+'</h2>'+(out.length?'<div class="hist">'+out.slice(0,8).map(r=>'<div class="h"><b>'+esc(r.date)+'</b> <small>'+esc(r.meso)+(r.quick?'':' · week '+r.wk+histDay(r))+esc(formTag(r.form))+'</small><div class="num">'+r.sets.map(t=>t.done?t.r:'–').join(' · ')+' = '+r.sets.reduce((a,t)=>a+(t.done?t.r:0),0)+' reps</div></div>').join('')+'</div>':'<div class="empty">No rounds logged yet.</div>'));
 }
+/* Recovery by muscle (Progress): bar = average days until no longer sore, from the daily check-ins; tick = usual days
+   between sessions of that muscle; thin strip = the soreness answers given when starting each session. */
+const fmtD=d=>d===0?'0 days':(Math.round(d*10)/10)+' day'+(d===1?'':'s');
+const shortDate=d=>new Date(d+'T12:00:00').toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'});
+function recoveryCard(){
+  const st=recoveryStats();let h='<div class="sec">Recovery by muscle</div><div class="card" style="margin-top:0">';
+  if(!st.length)return h+'<div class="empty">Answer the daily soreness checks and how long each muscle takes to recover charts here.</div></div>';
+  const top=Math.max(4,Math.ceil(Math.max(...st.map(r=>Math.max(r.avg||0,r.gap||0,r.now||0))))+1);
+  h+='<div class="raxis"><span>0</span><span>'+top+' days</span></div>';
+  for(const r of st){
+    const val=r.now!=null?r.now:r.avg,over=val!=null&&r.gap!=null&&val>r.gap;
+    const big=r.now!=null?'Sore now · day '+r.now:r.avg==null?'No check-ins yet':r.avg===0?'Never got sore':'About '+fmtD(r.avg);
+    const sub=r.now!=null?(r.avg!=null&&r.avg>0?'Usually about '+fmtD(r.avg):''):r.n?r.n+' check-in'+(r.n>1?'s':'')+(r.cut?' · still sore '+r.cut+'× when trained again':''):'';
+    const tot=r.rat.reduce((a,b)=>a+b,0);
+    h+='<button class="rrow" data-act="recmu" data-mu="'+r.mu+'"><div class="rh">'+badge(r.mu,true)+'<span class="rv">'+big+(sub?'<small>'+sub+'</small>':'')+'</span></div>'
+      +'<div class="rtrack">'+(val?'<i class="'+(r.now!=null?'cut':over?'over':'')+'" style="width:'+Math.min(100,val/top*100).toFixed(1)+'%"></i>':'')+(r.gap!=null?'<b style="left:'+Math.min(100,r.gap/top*100).toFixed(1)+'%" title="Usually trained every '+fmtD(r.gap)+'"></b>':'')+'</div>'
+      +(tot?'<div class="rrat">'+r.rat.map((v,i)=>v?'<span class="rs'+i+'" style="flex:'+v+'"></span>':'').join('')+'</div>':'')+'</button>';
+  }
+  h+='<div class="rleg"><span><i style="background:var(--accent)"></i>Days to recover</span><span><i class="tk"></i>Days between sessions</span><span><i style="background:var(--bad)"></i>Longer than the gap</span></div>';
+  h+='<div class="rleg"><span>Soreness when you came back:</span>'+SORE_LBL.map((t,i)=>'<span><i class="rs'+i+'"></i>'+t+'</span>').join('')+'</div>';
+  return h+'<p>Days to recover come from the daily “still sore?” checks. Tap a muscle for its history.</p></div>';
+}
+function recSheet(mu){
+  const r=recoveryStats().find(z=>z.mu===mu);if(!r)return;const nm=MUS[mu].name,tot=r.rat.reduce((a,b)=>a+b,0);
+  let h='<h2>'+esc(nm)+' recovery</h2>';
+  const lines=[];
+  if(r.now!=null)lines.push('Sore right now: day '+r.now+' since you trained it.');
+  if(r.avg!=null)lines.push(r.avg===0?'It hasn’t gotten sore in '+r.n+' check-in'+(r.n>1?'s':'')+'.':'It takes about <b>'+fmtD(r.avg)+'</b> to stop being sore ('+r.n+' check-in'+(r.n>1?'s':'')+(r.never?', never sore '+r.never+'×':'')+').');
+  else lines.push('No full check-in cycles yet. Answer the daily soreness check after you train it.');
+  if(r.gap!=null)lines.push('You usually train it every <b>'+fmtD(r.gap)+'</b>.');
+  if(r.avg!=null&&r.gap!=null)lines.push(r.cut?'It was still sore when you trained it again '+r.cut+' of '+r.n+' times. Being sore at the start takes a set off.':r.avg<=r.gap?'It has recovered before the next session every time.':'');
+  h+=lines.filter(Boolean).map(l=>'<p>'+l+'</p>').join('');
+  if(tot)h+='<div class="sec" style="margin-top:14px">Soreness when you came back</div><ul class="rlist">'+SORE_LBL.map((t,i)=>'<li><span><i class="rs'+i+'" style="display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:7px"></i>'+t+'</span><span>'+r.rat[i]+'×</span></li>').join('')+'</ul>';
+  if(r.cyc.length)h+='<div class="sec" style="margin-top:14px">Check-ins</div><ul class="rlist">'+r.cyc.slice().reverse().slice(0,12).map(c=>'<li><span>Trained '+esc(shortDate(c.w))+'</span><span>'+(c.d===0?'Never got sore':c.cut?'Still sore '+fmtD(c.d)+' later, when trained again':'Recovered in '+fmtD(c.d))+'</span></li>').join('')+'</ul>';
+  sheet(h+'<div class="foot"><button class="btn pri" data-act="close">Done</button></div>');
+}
 function viewProgress(){
   const m=meso(),used=S.exercises.filter(e=>exHistory(e.id).length);
   if(!ui.cx||!used.find(e=>e.id===ui.cx))ui.cx=used[0]?.id||null;
@@ -1663,6 +1741,7 @@ function viewProgress(){
   h+='<div class="sec">Bodyweight</div><div class="card" style="margin-top:0">'+lineChart(bwPts(),'bw','Log your bodyweight and it charts here.')+'<div class="acts"><button class="btn" data-act="bwedit">Log today’s bodyweight</button></div></div>';
   const rp=hrRecPts();
   if(rp.length)h+='<div class="sec">Heart rate recovery</div><div class="card" style="margin-top:0">'+lineChart(rp,'hr')+'<p>Average drop in the first minute of rest after each set, per workout. A bigger drop usually means better fitness.</p></div>';
+  h+=recoveryCard();
   if(m&&!m.quick){
     h+='<div class="sec">Hard sets per week · '+esc(m.name)+'</div>';
     MUSCLES.forEach(mu=>{
@@ -1792,7 +1871,7 @@ function toggleSet(ei,si){
     if(x.form==null&&x.sets.every(t=>t.done)){ui.pq=(ui.pq||[]).concat(after);askForm(ei)}else after();
   }else{t.done=false;hrSetUndo(t);delete t.rec;delete t.at;
     // Unticking the muscle's only logged set: put its check-in history back, so it isn't counted as trained today.
-    const k=s.key+'|'+mu;if(k in TRK&&!muscleHasDone(s,mu)){if(TRK[k])S.track[mu]=TRK[k];else delete S.track[mu];delete TRK[k];mark('core')}
+    const k=s.key+'|'+mu;if(k in TRK&&!muscleHasDone(s,mu)){untrackWorked(mu,TRK[k]);if(TRK[k])S.track[mu]=TRK[k];else delete S.track[mu];delete TRK[k];mark('core')}
     commit(s);render()}
 }
 const TRK={};   // check-in history from before a muscle's first set today, keyed session|muscle (memory only)
@@ -2670,6 +2749,7 @@ async dosignout(){closeSheet();await signOut()},
 delacct(){confirmSheet('Delete your account?','This permanently deletes your account and every plan, template and setting in it. Export a backup first if you want to keep anything.','dodelacct')},
 async dodelacct(){closeSheet();try{await deleteAccount()}catch(e){toast('Could not delete the account. Try again.')}},
 subprog(){ui.sub='progress';render();window.scrollTo(0,0)},
+recmu(el){recSheet(el.dataset.mu)},
 subback(){ui.sub=null;render()},
 async export(){
   const out=JSON.stringify({...clone(S),exportedAt:new Date().toISOString()},null,1);
@@ -2681,7 +2761,7 @@ async export(){
 async copyexp(){const t=$('#f_exp');try{await navigator.clipboard.writeText(t.value);toast('Copied')}catch(e){t.select();toast('Press copy on your keyboard')}},
 resetall(){confirmSheet('Erase everything?','This deletes your plans, templates, custom exercises and settings from this device and your account.','doreset2')},
 doreset2(){const ids=S.mesos.map(m=>m.id);try{localStorage.removeItem(CARD_KEY)}catch(e){}S=seedState();ids.forEach(i=>dirty.add('del:'+i));mark('core');ui.tab='workout';ui.tmp=null;closeSheet();render()},
-doimport(){try{const d=ui.imp;S={v:1,prefs:d.prefs||{unit:'lb',bw:200},exercises:d.exercises,templates:d.templates||[],mesos:d.mesos||[],activeMeso:d.activeMeso||null,track:d.track||{}};normalize();
+doimport(){try{const d=ui.imp;S={v:1,prefs:d.prefs||{unit:'lb',bw:200},exercises:d.exercises,templates:d.templates||[],mesos:d.mesos||[],activeMeso:d.activeMeso||null,track:d.track||{},slog:d.slog||[]};normalize();
   mark('core',...S.mesos.map(m=>'meso:'+m.id));ui.tmp=null;gotoPending();ui.tab='workout';closeSheet();render();toast('Backup imported')}catch(e){toast('Import failed')}}
 };
 document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if(!el)return;const f=ACT[el.dataset.act];if(f){e.preventDefault();

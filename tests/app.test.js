@@ -221,6 +221,23 @@ const eq = (a, b, msg) => { const A = JSON.stringify(a), B = JSON.stringify(b); 
       eq(await p.evaluate(() => isLocked()), true, 'leaving relocks it');
       await ctx.close(); }
 
+    // ---- recovery by muscle: a check-in cycle is kept when the muscle is trained again, and charts on Progress ----
+    { const { ctx, p } = await fresh();
+      const mu = await p.evaluate(() => { const mu = muscleOf(curSession().exs[0]), D = n => { const d = new Date(); d.setDate(d.getDate() - n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+        S.track[mu] = { workedOn: D(5), status: 'healed', asked: [{ d: D(4), sore: true }, { d: D(2), sore: false }], lastAsked: D(2), healedOn: D(2) }; S.slog = []; return mu; });
+      await fill(p, 0); await tick(p, 0, 0);
+      eq(await p.evaluate(mu => [S.slog.length, S.slog[0] && S.slog[0].mu, S.track[mu].status], mu), [1, mu, 'open'], 'first set of a muscle keeps its last check-in cycle');
+      await tick(p, 0, 0);
+      eq(await p.evaluate(mu => [S.slog.length, S.track[mu].status], mu), [0, 'healed'], 'unticking it puts things back');
+      await tick(p, 0, 0);
+      await p.evaluate(() => { closeSheet(); ACT.tab({ dataset: { v: 'more' } }); ACT.subprog(); });
+      eq(await p.evaluate(mu => { const r = document.querySelector('[data-act="recmu"][data-mu="' + mu + '"]'); return r && r.querySelector('.rv').textContent.startsWith('About 3 days'); }, mu), true, 'Progress shows about 3 days to recover');
+      await p.click('[data-act="recmu"][data-mu="' + mu + '"]');
+      eq(await p.evaluate(() => /recovery/.test(document.querySelector('#sheet h2').textContent) && /Recovered in 3 days/.test(document.querySelector('#sheet').textContent)), true, 'tapping it opens the history');
+      await p.reload(); await p.waitForTimeout(500);
+      eq(await p.evaluate(() => S.slog.length), 1, 'kept after reload');
+      await ctx.close(); }
+
     // ---- library upgrade from an older device copy (the hip thrust case) ----
     { const { ctx, p } = await fresh();
       await p.evaluate(() => {

@@ -9,7 +9,7 @@ eval(src + `
 ;globalThis.T = {
   get S() { return S }, set S(v) { S = v },
   seedState, buildSession, applyMuscle, setDelta, distribute, planLoad, rirFor, ex, nextPending, planDone, planStats, brkGap,
-  exHistory, lastPerf, loadMode, totOf, dayDiff, deriveSoreness, dueSoreness, trackWorked, normalize, today, e1rm, vsPlan, matchTargets, withType, makeEx, convertUnits, blankDays, syncDay, upgradeLib, libEx, LIB, quickMeso, isDl, unsafeBackup, setBodyweight, usesBw, ivlNext, applyMuscle, ssGroups, prioDelta, reorderItems, replaceItem, dropUntouched, noteDue, hasNote, filterEx, loggedIds, blankFilter, removeItem, parseHr, addHr, hrAvg, replanEx, planSet, explainMuscle, explainEx, srcIdx, reweigh, copyDays, pickDays, platesFor, recordOf, hrZone
+  exHistory, lastPerf, loadMode, totOf, dayDiff, deriveSoreness, dueSoreness, trackWorked, normalize, today, e1rm, vsPlan, matchTargets, withType, makeEx, convertUnits, blankDays, syncDay, upgradeLib, libEx, LIB, quickMeso, isDl, unsafeBackup, setBodyweight, usesBw, ivlNext, applyMuscle, ssGroups, prioDelta, reorderItems, replaceItem, dropUntouched, noteDue, hasNote, filterEx, loggedIds, blankFilter, removeItem, parseHr, addHr, hrAvg, replanEx, planSet, explainMuscle, explainEx, srcIdx, reweigh, copyDays, pickDays, platesFor, recordOf, hrZone, recCycles, recoveryStats, untrackWorked
 };`);
 
 let ok = 0, bad = 0;
@@ -688,5 +688,32 @@ eq([90, 95, 114, 133, 152, 171, 200].map(b => T.hrZone(b, 190)), [-1, 0, 1, 2, 3
     eq([ws.every(w => w % 5 === 0), ws[0] < 60], [true, true], 'lighter weights stay on the step (no 54 or 49.5)'); }
   eq(T.brkGap(mm, 5, 0, { from: { date: '2026-02-01' } }), 0, 'never on the recovery week');
   eq(T.brkGap({ ...mm, quick: true }, 1, 0, { from: { date: '2025-01-01' } }), 0, 'never in a quick workout'); }
+// ---- recovery chart: check-in cycles are kept when a muscle is trained again ----
+{ const keep = T.S; T.S = T.seedState(); T.normalize();
+  T.S.track.quads = { workedOn: dstr(7), status: 'healed', asked: [{ d: dstr(6), sore: true }, { d: dstr(5), sore: false }], lastAsked: dstr(5), healedOn: dstr(5) };
+  T.trackWorked('quads');
+  eq(T.S.slog, [{ mu: 'quads', w: dstr(7), h: dstr(5), s: 1, n: dstr(0) }], 'training again keeps the closed cycle');
+  eq(T.S.track.quads.workedOn, dstr(0), 'and opens a new one');
+  T.trackWorked('quads'); eq(T.S.slog.length, 1, 'trained twice in a day: nothing extra kept');
+  T.S.track.calves = { workedOn: dstr(3), status: 'open', asked: [], lastAsked: null, healedOn: null };
+  T.trackWorked('calves'); eq(T.S.slog.length, 1, 'never answered: not kept');
+  const old = { workedOn: dstr(4), status: 'open', asked: [{ d: dstr(3), sore: true }], lastAsked: dstr(3), healedOn: null };
+  T.S.track.chest = old; T.trackWorked('chest');
+  eq(T.S.slog[1], { mu: 'chest', w: dstr(4), h: null, s: 1, n: dstr(0) }, 'still sore when trained again');
+  T.untrackWorked('chest', old); eq(T.S.slog.map(c => c.mu), ['quads'], 'unticking the first set drops it again');
+  T.S.slog.push({ mu: 'chest', w: dstr(10), h: null, s: 1, n: dstr(7) }, { mu: 'chest', w: dstr(7), h: null, s: 0, n: dstr(4) });
+  T.S.track.chest = { workedOn: dstr(4), status: 'healed', asked: [{ d: dstr(3), sore: true }, { d: dstr(1), sore: false }], lastAsked: dstr(1), healedOn: dstr(1) };
+  eq(T.recCycles('chest').map(c => [c.d, c.cut]), [[3, true], [0, false], [3, false]], 'cycles: lower bound, never sore, current healed one');
+  // sessions: chest trained every 3-4 days, soreness answers counted
+  const m = { id: 'r1', name: 'R', weeks: 5, days: [], sessions: {} }, sx = (key, date, sor) => ({ key, wk: 1, di: 0, date, done: true, fb: sor == null ? {} : { chest: { sor } },
+    exs: [{ exId: 'bench-press-wide-grip', sets: [{ done: true, w: 100, r: 8 }] }] });
+  m.sessions = { a: sx('a', dstr(14), null), b: sx('b', dstr(11), 1), c: sx('c', dstr(7), 3), d: sx('d', dstr(4), 0), e: sx('e', dstr(40), null) };
+  T.S.mesos = [m];
+  const r = T.recoveryStats().find(z => z.mu === 'chest');
+  eq([r.n, r.avg, r.cut, r.never, r.gap, r.rat, r.now], [3, 2, 1, 1, 3, [1, 1, 0, 1], null], 'chest recovery stats (26-day break left out of the gap)');
+  T.S.track.back = { workedOn: dstr(2), status: 'open', asked: [{ d: dstr(1), sore: true }], lastAsked: dstr(1), healedOn: null };
+  eq(T.recoveryStats().find(z => z.mu === 'back').now, 2, 'sore right now, day 2');
+  eq(T.recoveryStats().some(z => z.mu === 'calves'), false, 'nothing to show: left out');
+  T.S = keep; }
 console.log(ok + ' passed, ' + bad + ' failed');
 process.exit(bad ? 1 : 0);
