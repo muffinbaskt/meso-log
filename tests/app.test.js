@@ -81,7 +81,7 @@ const eq = (a, b, msg) => { const A = JSON.stringify(a), B = JSON.stringify(b); 
       const r = await p.evaluate(() => {
         const m = meso(); ui.wk = 1; ui.di = 0; ui.tmp = null; const s = curSession(); const x = s.exs.find(x => !ex(x.exId).bw), e = ex(x.exId);
         e.equip = 'Barbell'; e.load = 'side'; e.bar = 45; x.side = true; x.bar = 45;
-        x.sets.forEach(t => { t.w = 60; t.r = 8; t.done = true; }); s.done = true; s.date = '2026-12-01'; commit(s);
+        x.sets.forEach(t => { t.w = 60; t.r = 8; t.done = true; }); s.done = true; s.date = today(); commit(s);
         ui.wk = 2; ui.di = 0; ui.tmp = null; curSession();   // built in memory, not started
         exForm(e); document.querySelector('#f_ld').value = 'lm'; ACT.exsave({ dataset: { id: e.id } });
         const y = curSession().exs.find(z => z.exId === e.id); ui.ei = curSession().exs.indexOf(y); ACT.xreplan();
@@ -191,6 +191,34 @@ const eq = (a, b, msg) => { const A = JSON.stringify(a), B = JSON.stringify(b); 
       eq(await p.evaluate(() => document.querySelectorAll('#np_prev .npd')[0].querySelectorAll('.npx').length), src.n0 - 1, '✕ removes it from the preview');
       await p.evaluate(() => ACT.mesocreate());
       eq(await p.evaluate(s => { const m = meso(); return [m.days[0].items.length === s.n0 - 1, m.days[0].items[0].exId === s.second, S.mesos.find(z => z.id === s.id).days[0].items.length === s.n0]; }, src), [true, true, true], 'new plan leaves it out; the old plan is untouched');
+      await ctx.close(); }
+
+    // ---- finished workouts lock; the rest timer belongs to the workout that started it ----
+    { const { ctx, p } = await fresh();
+      // finish day 1 with every set logged
+      await p.evaluate(() => { const s = curSession(); s.exs.forEach(x => x.sets.forEach(t => { t.w = 50; t.r = 10; t.done = true; })); commit(s); saveDone(false); closeSheet(); });
+      // on day 2, log a set: rest starts
+      await p.evaluate(() => { S.prefs.rest = { on: true, secs: 120 }; closeSheet(); render(); const s = curSession(); s.exs[0].sets.forEach(t => { t.w = 50; t.r = 10; }); render(); });
+      const d2 = await p.evaluate(() => [ui.wk, ui.di]);
+      await tick(p, 0, 0);
+      eq(await p.evaluate(() => REST.end > Date.now()), true, 'day 2: rest running');
+      // go back to finished day 1: locked, inputs disabled, a way back to the resting workout
+      await p.evaluate(() => { ui.wk = 1; ui.di = 0; ui.tmp = null; render(); });
+      eq(await p.evaluate(() => [isLocked(), !!document.querySelector('#app [data-act="unlock"]'), document.querySelector('#app .set input').disabled, !!document.querySelector('#app [data-act="restback"]')]), [true, true, true, true], 'finished workout: locked, inputs off, "Resting in…" shown');
+      await p.click('.set[data-ei="0"][data-si="0"] [data-act="log"]');
+      eq(await p.evaluate(() => [meso().sessions['1-0'].exs[0].sets[0].done, REST.end > Date.now()]), [true, true], 'tap on a locked set does nothing, timer keeps going');
+      // unlock, untick and re-tick a set, change a weight: the timer survives
+      await p.click('#app [data-act="unlock"]');
+      eq(await p.evaluate(() => [isLocked(), document.querySelector('#app .set input').disabled]), [false, false], 'Unlock: editable');
+      await tick(p, 0, 0); await tick(p, 0, 0);
+      await p.fill('.set[data-ei="0"][data-si="1"] input[data-chg="setw"]', '55'); await p.press('.set[data-ei="0"][data-si="1"] input[data-chg="setw"]', 'Tab');
+      eq(await p.evaluate(() => [REST.end > Date.now(), meso().sessions['1-0'].exs[0].sets[1].w]), [true, 55], 'editing the old workout: weight saved, rest timer still running');
+      // back to the resting workout; the old one is locked again
+      await p.evaluate(() => closeSheet());
+      await p.click('#app [data-act="restback"]');
+      eq(await p.evaluate(() => [ui.wk, ui.di]), d2, '"Resting in…" goes back to the workout');
+      await p.evaluate(() => { ui.wk = 1; ui.di = 0; ui.tmp = null; render(); });
+      eq(await p.evaluate(() => isLocked()), true, 'leaving relocks it');
       await ctx.close(); }
 
     // ---- library upgrade from an older device copy (the hip thrust case) ----
