@@ -776,6 +776,47 @@ function upgradeLib(st){
   st.libv=LIB_V;return true;
 }
 const idOf=n=>slug(n);
+/* Built-in starter templates (2026-12-31, owner asked for these). Original plans written for this app; week 1 sets start
+   low because feedback adds sets. weekday 0 = Monday. New users get them in seedState; existing accounts get any they
+   don't have once per TPL_V (upgradeTpl), so a deleted one never comes back. To add one: append it and bump TPL_V. */
+const TPL_V=2;
+const BUILTIN_TPL=[
+ ['tpl-fullbody3','Full Body Basics',[
+  ['Day A',0,[['Barbell Squat (High Bar)',3],['Bench Press (Medium Grip)',3],['Seated Cable Row',3],['Dumbbell Lateral Raise',2],['Cable Triceps Pushdown (Rope)',2]]],
+  ['Day B',2,[['Romanian Deadlift',3],['Dumbbell Press (Low Incline)',3],['Pulldown (Normal Grip)',3],['Leg Extension',2],['Dumbbell Curl (2-Arm)',2]]],
+  ['Day C',4,[['Leg Press',3],['Machine Chest Press',3],['Chest Supported Row',3],['Lying Leg Curl',2],['Standing Calf Raise',2]]]]],
+ ['tpl-ul4','Upper / Lower',[
+  ['Upper 1',0,[['Bench Press (Medium Grip)',3],['Barbell Bent Over Row',3],['Dumbbell Shoulder Press (Seated)',2],['Pulldown (Parallel Grip)',2],['EZ Bar Curl (Normal Grip)',2],['Cable Triceps Pushdown (Bar)',2]]],
+  ['Lower 1',1,[['Barbell Squat (High Bar)',3],['Romanian Deadlift',3],['Leg Extension',2],['Standing Calf Raise',3]]],
+  ['Upper 2',3,[['Dumbbell Press (Medium Incline)',3],['Pullup (Normal Grip)',3],['Seated Cable Row',2],['Cable Lateral Raise (Single-Arm)',3],['Hammer Curl',2],['Cable Overhead Triceps Extension (Rope)',2]]],
+  ['Lower 2',4,[['Leg Press',3],['Seated Leg Curl',3],['Barbell Hip Thrust',3],['Seated Calf Raise',3],['Cable Rope Crunch',2]]]]],
+ ['tpl-ppl6','Push / Pull / Legs',[
+  ['Push A',0,[['Bench Press (Medium Grip)',3],['Dumbbell Press (High Incline, Chest)',2],['Dumbbell Lateral Raise',3],['Cable Triceps Pushdown (Rope)',3]]],
+  ['Pull A',1,[['Pullup (Parallel Grip)',3],['Chest Supported Row',3],['Cable Rope Facepull',2],['Bayesian Curl',3]]],
+  ['Legs A',2,[['Barbell Squat (High Bar)',3],['Romanian Deadlift',3],['Leg Extension',2],['Standing Calf Raise',3]]],
+  ['Push B',3,[['Dumbbell Shoulder Press (Seated)',3],['Machine Chest Press (Incline)',3],['Cable Flye',2],['Dumbbell Overhead Extension',3]]],
+  ['Pull B',4,[['Pulldown (Wide Grip)',3],['Dumbbell Row (Single-Arm, Supported)',3],['Barbell Shrug (Traps)',2],['Dumbbell Curl (Incline)',3]]],
+  ['Legs B',5,[['Hack Squat',3],['Lying Leg Curl',3],['Bulgarian Split Squat (Glute-Focused)',2],['Seated Calf Raise',3],['Hanging Knee Raise',2]]]]],
+ ['tpl-db3','Dumbbells Only',[
+  ['Day A',0,[['Goblet Squat',3],['Dumbbell Press (Flat)',3],['Dumbbell Row (Single-Arm, Supported)',3],['Dumbbell Lateral Raise',2],['Dumbbell Skullcrusher',2]]],
+  ['Day B',2,[['Dumbbell Stiff Legged Deadlift',3],['Dumbbell Press (Low Incline)',3],['Pullup (Underhand Grip)',3],['Reverse Lunge (Dumbbell)',2],['Hammer Curl',2]]],
+  ['Day C',4,[['Bulgarian Split Squat (Quad-Focused)',3],['Pushup (Deficit)',3],['Dumbbell Row (2-Arm, Incline)',3],['Dumbbell Shrug (Traps)',2],['Dumbbell Curl (Alternating)',2]]]]],
+ ['tpl-machine3','Machine Starter',[
+  ['Day A',0,[['Leg Press',3],['Machine Chest Press',3],['Machine Pulldown',3],['Machine Lateral Raise',2]]],
+  ['Day B',2,[['Seated Leg Curl',3],['Machine Shoulder Press',2],['Machine Chest Supported Row',3],['Machine Preacher Curl',2],['Machine Triceps Pushdown',2]]],
+  ['Day C',4,[['Hack Squat',3],['Pec Dec Flye',2],['Hammer Machine Row (Low)',3],['Hip Abduction Machine',2],['Machine Crunch',2]]]]],
+ ['tpl-glutes4','Glutes & Legs Focus',[
+  ['Glutes',0,[['Barbell Hip Thrust',3],['Romanian Deadlift',3],['Bulgarian Split Squat (Glute-Focused)',2],['Hip Abduction Machine',3]]],
+  ['Upper 1',1,[['Dumbbell Press (Low Incline)',3],['Pulldown (Normal Grip)',3],['Dumbbell Lateral Raise',3],['Cable Curl',2]]],
+  ['Quads',3,[['Barbell Squat (High Bar)',3],['Leg Press',2],['Walking Lunges (Glute-Focused, Dumbbell)',2],['Leg Extension',2],['Standing Calf Raise',2]]],
+  ['Upper 2 + Hams',4,[['Seated Cable Row',3],['Machine Shoulder Press',2],['Lying Leg Curl',3],['Cable Kickback',2],['Cable Triceps Pushdown (Rope)',2]]]]],
+ ['tpl-busy2','Busy Week',[
+  ['Day A',0,[['Barbell Squat (High Bar)',3],['Bench Press (Medium Grip)',3],['Pulldown (Normal Grip)',3],['Lying Leg Curl',2],['Dumbbell Lateral Raise',2]]],
+  ['Day B',3,[['Trap Bar Deadlift',3],['Dumbbell Shoulder Press (Seated)',3],['Seated Cable Row',3],['Leg Extension',2],['Dumbbell Curl (2-Arm)',2]]]]]];
+const builtinTpls=()=>BUILTIN_TPL.map(([id,name,days])=>({id,name,days:days.map(([n,weekday,items])=>({name:n,weekday,items:items.map(([e,sets])=>({exId:libId(e),sets}))}))}));
+// Adds the built-in templates an account doesn't have yet (by id), once per TPL_V. Returns true if anything changed.
+function upgradeTpl(st){if((st.tplv||1)>=TPL_V)return false;const have=new Set((st.templates=st.templates||[]).map(t=>t.id));
+  for(const t of builtinTpls())if(!have.has(t.id))st.templates.push(t);st.tplv=TPL_V;return true}
 function seedState(){
   const exercises=LIB.map(libEx);
   const it=(n,s)=>({exId:libId(n),sets:s});
@@ -785,8 +826,8 @@ function seedState(){
     {name:'Legs of Death',weekday:2,items:[it('Goblet Squat',3),it('Dumbbell Hip Thrust (Single Leg)',3)]},
     {name:'Chest/Tri',weekday:4,items:[it('Dumbbell Press (Flat)',4),it('Dumbbell Overhead Extension',3),it('Pushup (Deficit)',4)]},
     {name:'Back/Bicep',weekday:5,items:[it('Pullup (Parallel Grip)',3),it('Dumbbell Row (Single-Arm, Supported)',3),it('Dumbbell Curl (Alternating)',3),it('Dumbbell Leaning Shrug (Traps)',3)]},
-    {name:'Legs of Again Death',weekday:6,items:[it('Bulgarian Split Squat (Quad-Focused)',3),it('Goblet Squat',3),it('Barbell Hip Thrust',3)]}]}];
-  return {v:1,prefs:{unit:'lb',bw:200,bar:45,barLoad:'total',needsSetup:true},exercises,templates,mesos:[],activeMeso:null,track:{},slog:[],libv:LIB_V};
+    {name:'Legs of Again Death',weekday:6,items:[it('Bulgarian Split Squat (Quad-Focused)',3),it('Goblet Squat',3),it('Barbell Hip Thrust',3)]}]}].concat(builtinTpls());
+  return {v:1,prefs:{unit:'lb',bw:200,bar:45,barLoad:'total',needsSetup:true},exercises,templates,mesos:[],activeMeso:null,track:{},slog:[],libv:LIB_V,tplv:TPL_V};
 }
 let S=seedState();
 const rid=()=>Math.random().toString(36).slice(2,10);
@@ -1313,7 +1354,7 @@ const SB_KEY='sb_publishable_1Vt9AiHDJd6eVuGxOuqw1Q_bKeqDNG6';
 const LSKEY='meso-log-v1',LSOWNER='meso-log-owner',LSMODE='meso-log-mode';
 let PRAC=null;   // practice workout sandbox: {S (the real data), tab, wk, di} while one is open
 let sb=null,USER=null,READY=false,STATUS='local',dirty=new Set(),saveT=null,flushing=false,again=false,lastErr=null;
-const coreData=()=>({v:S.v,libv:S.libv,prefs:S.prefs,exercises:S.exercises,templates:S.templates,activeMeso:S.activeMeso,track:S.track||{},slog:S.slog||[],mesoIds:S.mesos.map(m=>m.id)});
+const coreData=()=>({v:S.v,libv:S.libv,tplv:S.tplv,prefs:S.prefs,exercises:S.exercises,templates:S.templates,activeMeso:S.activeMeso,track:S.track||{},slog:S.slog||[],mesoIds:S.mesos.map(m=>m.id)});
 const clone=o=>JSON.parse(JSON.stringify(o));
 const ok=r=>{if(r.error)throw r.error;return r.data};
 function saveLocal(){if(PRAC)return;try{localStorage.setItem(LSKEY,JSON.stringify(S));if(USER&&READY)localStorage.setItem(LSOWNER,USER.id)}catch(e){}}
@@ -1359,7 +1400,7 @@ async function initStorage(){
     if(core){
       const d=core.data;
       const ms=ok(await sb.from('mesos').select('data').eq('user_id',USER.id));
-      S={v:1,libv:d.libv,prefs:d.prefs||S.prefs,exercises:d.exercises||S.exercises,templates:d.templates||S.templates,activeMeso:d.activeMeso||null,track:d.track||{},slog:d.slog||[],mesos:ms.map(x=>x.data)};
+      S={v:1,libv:d.libv,tplv:d.tplv,prefs:d.prefs||S.prefs,exercises:d.exercises||S.exercises,templates:d.templates||S.templates,activeMeso:d.activeMeso||null,track:d.track||{},slog:d.slog||[],mesos:ms.map(x=>x.data)};
       S.mesos.sort((a,b)=>a.created-b.created);
       READY=true;STATUS='account';saveLocal();
     }else{
@@ -2792,7 +2833,7 @@ async export(){
 async copyexp(){const t=$('#f_exp');try{await navigator.clipboard.writeText(t.value);toast('Copied')}catch(e){t.select();toast('Press copy on your keyboard')}},
 resetall(){confirmSheet('Erase everything?','This deletes your plans, templates, custom exercises and settings from this device and your account.','doreset2')},
 doreset2(){const ids=S.mesos.map(m=>m.id);try{localStorage.removeItem(CARD_KEY)}catch(e){}S=seedState();ids.forEach(i=>dirty.add('del:'+i));mark('core');ui.tab='workout';ui.tmp=null;closeSheet();render()},
-doimport(){try{const d=ui.imp;S={v:1,prefs:d.prefs||{unit:'lb',bw:200},exercises:d.exercises,templates:d.templates||[],mesos:d.mesos||[],activeMeso:d.activeMeso||null,track:d.track||{},slog:d.slog||[]};normalize();
+doimport(){try{const d=ui.imp;S={v:1,prefs:d.prefs||{unit:'lb',bw:200},tplv:d.tplv,exercises:d.exercises,templates:d.templates||[],mesos:d.mesos||[],activeMeso:d.activeMeso||null,track:d.track||{},slog:d.slog||[]};normalize();
   mark('core',...S.mesos.map(m=>'meso:'+m.id));ui.tmp=null;gotoPending();ui.tab='workout';closeSheet();render();toast('Backup imported')}catch(e){toast('Import failed')}}
 };
 document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if(!el)return;const f=ACT[el.dataset.act];if(f){e.preventDefault();
@@ -2859,7 +2900,8 @@ document.addEventListener('focusin',e=>{const el=e.target;if(el.matches&&el.matc
 /* boot */
 (async function(){
   const mode=await Promise.race([initStorage(),new Promise(r=>setTimeout(()=>r('app'),7000))]);
-  if(normalize())mark('core',...S.mesos.map(m=>'meso:'+m.id));   // a library upgrade can touch unfinished workouts too
+  if(normalize())mark('core',...S.mesos.map(m=>'meso:'+m.id));
+  if(upgradeTpl(S))mark('core');   // new built-in templates for existing accounts   // a library upgrade can touch unfinished workouts too
   document.addEventListener('visibilitychange',()=>{
     if(ui.signin||document.visibilityState!=='visible'||!$('#sheet').hidden)return;
     const a=document.activeElement;if(a&&a.matches&&a.matches('input,textarea,select'))return;

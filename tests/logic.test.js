@@ -9,7 +9,7 @@ eval(src + `
 ;globalThis.T = {
   get S() { return S }, set S(v) { S = v },
   seedState, buildSession, applyMuscle, setDelta, distribute, planLoad, rirFor, ex, nextPending, planDone, planStats, brkGap,
-  exHistory, lastPerf, loadMode, totOf, dayDiff, deriveSoreness, dueSoreness, trackWorked, normalize, today, e1rm, vsPlan, matchTargets, withType, makeEx, convertUnits, blankDays, syncDay, upgradeLib, libEx, LIB, quickMeso, isDl, unsafeBackup, setBodyweight, usesBw, ivlNext, applyMuscle, ssGroups, prioDelta, reorderItems, replaceItem, dropUntouched, noteDue, hasNote, filterEx, loggedIds, blankFilter, removeItem, parseHr, addHr, hrAvg, replanEx, planSet, explainMuscle, explainEx, srcIdx, reweigh, copyDays, pickDays, platesFor, recordOf, hrZone, recCycles, recoveryStats, untrackWorked
+  exHistory, lastPerf, loadMode, totOf, dayDiff, deriveSoreness, dueSoreness, trackWorked, normalize, today, e1rm, vsPlan, matchTargets, withType, makeEx, convertUnits, blankDays, syncDay, upgradeLib, libEx, LIB, quickMeso, isDl, unsafeBackup, setBodyweight, usesBw, ivlNext, applyMuscle, ssGroups, prioDelta, reorderItems, replaceItem, dropUntouched, noteDue, hasNote, filterEx, loggedIds, blankFilter, removeItem, parseHr, addHr, hrAvg, replanEx, planSet, explainMuscle, explainEx, srcIdx, reweigh, copyDays, pickDays, platesFor, recordOf, hrZone, recCycles, recoveryStats, untrackWorked, upgradeTpl, builtinTpls, TPL_V
 };`);
 
 let ok = 0, bad = 0;
@@ -356,7 +356,7 @@ eq([1, 2, 3, 4, 5, 6, 7].map(n => T.blankDays(n).length), [1, 2, 3, 4, 5, 6, 7],
   eq(['ab-wheel', 'burpee', 'curl-machine', 'bodyweight-squat-2-3'].some(id => T.ex(id)), false, 'custom exercises from the other app are left out');
   eq(T.ex('bench-press-barbell').name, 'Bench Press (Medium Grip)', 'old ids keep working under the new name');
   eq(T.S.templates[0].days.every(d => d.items.every(i => T.ex(i.exId))), true, 'sample template points at real exercises');
-  eq([T.S.templates.length, T.S.templates[0].name, T.S.templates[0].days.length], [1, "Gay Boy Bryan's Ultimate Gay Plan", 6], 'new users start with the 6-day plan');
+  eq([T.S.templates.length, T.S.templates[0].name, T.S.templates[0].days.length], [8, "Gay Boy Bryan's Ultimate Gay Plan", 6], 'new users start with the 6-day plan first (plus the 7 built-ins)');
   eq(T.S.templates[0].days.map(d => d.items.length), [3, 4, 2, 3, 4, 3], 'every exercise in the plan made it in');
   eq(UL.every(d => d.items.every(i => T.ex(i.exId))), true, 'the old sample\'s exercises are all still in the library');
   // An older account: old default names, a renamed built-in, a custom exercise, and logged history.
@@ -715,5 +715,16 @@ eq([90, 95, 114, 133, 152, 171, 200].map(b => T.hrZone(b, 190)), [-1, 0, 1, 2, 3
   eq(T.recoveryStats().find(z => z.mu === 'back').now, 2, 'sore right now, day 2');
   eq(T.recoveryStats().some(z => z.mu === 'calves'), false, 'nothing to show: left out');
   T.S = keep; }
+// ---- built-in templates ----
+{ const st = T.seedState(), ids = new Set(st.exercises.map(e => e.id)), bt = T.builtinTpls();
+  eq([st.templates.length, st.templates[0].id, st.tplv], [8, 'tpl-6day', T.TPL_V], 'new users: the owner plan first, then the 7 built-ins');
+  eq(bt.flatMap(t => t.days.flatMap(d => d.items)).filter(i => !ids.has(i.exId)).length, 0, 'every built-in exercise is in the library');
+  eq(bt.filter(t => new Set(t.days.map(d => d.weekday)).size !== t.days.length).map(t => t.id), [], 'no built-in uses a weekday twice');
+  eq(bt.map(t => t.days.length), [3, 4, 6, 3, 3, 4, 2], 'days per built-in');
+  const old = { templates: [{ id: 'tpl-6day', name: 'Mine', days: [] }, { id: 'tpl-ppl6', name: 'Edited PPL', days: [] }] };
+  eq(T.upgradeTpl(old), true, 'existing account gets the new ones');
+  eq([old.templates.length, old.templates[1].name, old.tplv], [8, 'Edited PPL', T.TPL_V], 'added once, an edited one with the same id is kept');
+  old.templates = old.templates.filter(t => t.id !== 'tpl-db3');
+  eq([T.upgradeTpl(old), old.templates.some(t => t.id === 'tpl-db3')], [false, false], 'a deleted built-in does not come back'); }
 console.log(ok + ' passed, ' + bad + ' failed');
 process.exit(bad ? 1 : 0);

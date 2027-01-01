@@ -266,6 +266,18 @@ const eq = (a, b, msg) => { const A = JSON.stringify(a), B = JSON.stringify(b); 
       await p.evaluate(() => { sb = null; USER = null; });
       await ctx.close(); }
 
+    // ---- built-in templates reach an existing account once, at load ----
+    { const { ctx, p } = await fresh();
+      await p.evaluate(() => { S.templates = S.templates.slice(0, 1); delete S.tplv; saveLocal(); });
+      await p.reload(); await p.waitForTimeout(500);
+      eq(await p.evaluate(() => [S.templates.length, S.tplv === TPL_V]), [8, true], 'older account gets the 7 built-in templates at load');
+      await p.evaluate(() => { S.templates = S.templates.filter(t => t.id !== 'tpl-busy2'); saveLocal(); });
+      await p.reload(); await p.waitForTimeout(500);
+      eq(await p.evaluate(() => S.templates.some(t => t.id === 'tpl-busy2')), false, 'a deleted one stays deleted after reload');
+      await p.evaluate(() => { closeSheet(); ACT.newmeso(); npStart('tpl-ppl6'); ACT.mesocreate(); closeSheet(); });
+      eq(await p.evaluate(() => [meso().days.length, curSession().exs.length > 0]), [6, true], 'a plan made from a built-in works');
+      await ctx.close(); }
+
     // ---- library upgrade from an older device copy (the hip thrust case) ----
     { const { ctx, p } = await fresh();
       await p.evaluate(() => {
