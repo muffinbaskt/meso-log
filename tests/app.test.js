@@ -258,6 +258,11 @@ const eq = (a, b, msg) => { const A = JSON.stringify(a), B = JSON.stringify(b); 
       eq(await p.evaluate(() => [document.querySelector('#f_fbk').value, document.querySelector('.opt.on').dataset.v]), ['', 'problem'], 'form is fresh after sending');
       await p.fill('#f_fbk', 'Timer froze'); await p.click('#fbsend'); await p.waitForTimeout(200);
       eq(await p.evaluate(() => [FBF, FBI.length, FBI[0] && FBI[0].message]), [2, 1, 'Timer froze'], 'function down: saved straight to the table');
+      // also in the workout ⋮ menu, reporting that workout
+      await p.evaluate(() => { ACT.tab({ dataset: { v: 'workout' } }); ACT.sessmenu(); });
+      await p.click('#sheet [data-act="feedback"]');
+      await p.fill('#f_fbk', 'From the workout'); await p.click('#fbsend'); await p.waitForTimeout(200);
+      eq(await p.evaluate(() => /^Workout · .+ · week 1 · /.test(FBI[1].context['came from'])), true, 'Send feedback in the workout menu reports that workout');
       await p.evaluate(() => { sb = null; USER = null; });
       await ctx.close(); }
 
