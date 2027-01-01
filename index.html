@@ -1614,6 +1614,7 @@ function viewMore(){
   let h='<div class="page-h gut"><h1 data-act="nerdtap">More</h1></div><div class="gut">';
   h+='<button class="li" data-act="tour"><div><b>How to use this app</b><small>A one-minute walkthrough, and a practice workout</small></div><span class="chev">'+I.chev+'</span></button>';
   h+='<button class="li" data-act="gymcard"><div><b>Gym card</b><small>'+(cardGet()?'Your membership barcode, for the front desk':'Add your membership barcode to scan in at the front desk')+'</small></div><span class="chev">'+I.chev+'</span></button>';
+  h+='<button class="li" data-act="feedback"><div><b>Send feedback</b><small>Report a problem or suggest an idea</small></div><span class="chev">'+I.chev+'</span></button>';
   h+='<button class="li" data-act="subprog"><div><b>Progress</b><small>Strength trends, recovery and weekly sets per muscle</small></div><span class="chev">'+I.chev+'</span></button>';
   h+='<div class="sec">Settings</div><div class="card" style="margin-top:0"><div class="two"><div class="field" style="margin:0"><label for="s_unit">Weight unit</label><select id="s_unit" class="in" data-chg="unit"><option value="lb"'+(unit()==='lb'?' selected':'')+'>lb</option><option value="kg"'+(unit()==='kg'?' selected':'')+'>kg</option></select></div><div class="field" style="margin:0"><label for="s_bw">Bodyweight</label><input id="s_bw" class="in" inputmode="decimal" data-chg="bw" value="'+fmt(S.prefs.bw)+'"></div></div><div class="two" style="margin-top:12px"><div class="field" style="margin:0"><label for="s_bar">Bar weight</label><input id="s_bar" class="in" inputmode="decimal" data-chg="bar" value="'+fmt(S.prefs.bar)+'"></div><div class="field" style="margin:0"><label for="s_bl">Barbell entry</label><select id="s_bl" class="in" data-chg="barload"><option value="total"'+(S.prefs.barLoad!=='side'?' selected':'')+'>Total weight</option><option value="side"'+(S.prefs.barLoad==='side'?' selected':'')+'>One end only</option></select></div></div><p>Barbell entry is how you type weight on barbell exercises. One end only leaves out the bar and the other end, and the app adds them back for progression. You can override it per exercise from the exercise menu. Changing the unit converts every weight you have entered.</p></div>';
   h+='<div class="card" style="margin-top:10px">'+soundSw()+'</div>';
@@ -1727,6 +1728,23 @@ function recSheet(mu){
   if(r.cyc.length)h+='<div class="sec" style="margin-top:14px">Check-ins</div><ul class="rlist">'+r.cyc.slice().reverse().slice(0,12).map(c=>'<li><span>Trained '+esc(shortDate(c.w))+'</span><span>'+(c.d===0?'Never got sore':c.cut?'Still sore '+fmtD(c.d)+' later, when trained again':'Recovered in '+fmtD(c.d))+'</span></li>').join('')+'</ul>';
   sheet(h+'<div class="foot"><button class="btn pri" data-act="close">Done</button></div>');
 }
+/* Feedback (2026-12-31): saved to Supabase table feedback through the edge function "feedback", which also emails the
+   owner a copy. If the function can't be reached the row is inserted directly (saved, not emailed). Signed-in only. */
+const FB_KINDS=[['problem','Problem'],['idea','Idea'],['other','Other']];
+function fbContext(){const m=meso(),s=ui.tab==='workout'&&m?curSession():null;
+  return {screen:ui.tab+(ui.sub?'/'+ui.sub:''),plan:m?(m.quick?'quick workout':m.name+(s?' · week '+s.wk+' day '+(s.di+1):'')):'none',device:navigator.userAgent.slice(0,200),size:innerWidth+'x'+innerHeight,page:document.lastModified}}
+function feedbackSheet(){
+  const f=ui.fbk=ui.fbk||{kind:'problem',msg:''};
+  if(!sb||!USER)return sheet('<h2>Send feedback</h2><p>Sign in to send feedback, so I can write back to you. Your log stays as it is.</p><div class="foot"><button class="btn" data-act="close">Close</button>'+(sb?'<button class="btn pri" data-act="fbsignin">Sign in</button>':'')+'</div>');
+  sheet('<h2>Send feedback</h2><div class="opts">'+FB_KINDS.map(([k,n])=>'<button class="opt'+(f.kind===k?' on':'')+'" data-act="fbkind" data-v="'+k+'">'+n+'</button>').join('')+'</div>'
+    +'<div class="field"><label for="f_fbk">'+(f.kind==='problem'?'What happened? What did you expect?':f.kind==='idea'?'What would you like the app to do?':'Your message')+'</label><textarea id="f_fbk" class="in" data-inp="fbk" maxlength="4000" style="min-height:150px">'+esc(f.msg)+'</textarea></div>'
+    +'<p style="color:var(--muted);font-size:14px">Sent with your email ('+esc(USER.email||'')+') so I can reply, plus your device type and which screen you were on.</p>'
+    +'<div class="foot"><button class="btn" data-act="close">Cancel</button><button class="btn pri" id="fbsend" data-act="fbsend"'+(f.msg.trim()?'':' disabled')+'>Send</button></div>');
+}
+async function sendFeedback(kind,message,context){
+  try{const {data,error}=await sb.functions.invoke('feedback',{body:{kind,message,context}});if(!error&&data&&data.ok)return null}catch(e){}
+  const {error}=await sb.from('feedback').insert({kind,message,context});   // function missing or down: still saved
+  return error?(error.message||'Could not send.'):null}
 function viewProgress(){
   const m=meso(),used=S.exercises.filter(e=>exHistory(e.id).length);
   if(!ui.cx||!used.find(e=>e.id===ui.cx))ui.cx=used[0]?.id||null;
@@ -2749,6 +2767,13 @@ async dosignout(){closeSheet();await signOut()},
 delacct(){confirmSheet('Delete your account?','This permanently deletes your account and every plan, template and setting in it. Export a backup first if you want to keep anything.','dodelacct')},
 async dodelacct(){closeSheet();try{await deleteAccount()}catch(e){toast('Could not delete the account. Try again.')}},
 subprog(){ui.sub='progress';render();window.scrollTo(0,0)},
+feedback(){feedbackSheet()},
+fbsignin(){closeSheet();ACT.signinopen()},
+fbkind(el){ui.fbk.kind=el.dataset.v;feedbackSheet()},
+async fbsend(el){const f=ui.fbk,msg=(f&&f.msg||'').trim();if(!msg||!sb||!USER)return;el.disabled=true;el.textContent='Sending…';
+  const err=await sendFeedback(f.kind,msg.slice(0,4000),fbContext());
+  if(err){el.disabled=false;el.textContent='Send';toast(/Too many/.test(err)?err:'Could not send. Check your connection and try again.',3200);return}
+  ui.fbk=null;closeSheet();toast('Thanks! Your feedback was sent.',3000)},
 recmu(el){recSheet(el.dataset.mu)},
 subback(){ui.sub=null;render()},
 async export(){
@@ -2818,6 +2843,7 @@ document.addEventListener('input',e=>{
   const el=e.target,k=el.dataset.inp;if(!k)return;
   if(k==='exq'){ui.q=el.value;$('#exlist').innerHTML=exList(ui.q.trim().toLowerCase())}
   else if(k==='pickq'){ui.pkq=el.value;$('#pklist').innerHTML=pickerList(el.value)}
+  else if(k==='fbk'){if(ui.fbk)ui.fbk.msg=el.value;const b=$('#fbsend');if(b)b.disabled=!el.value.trim()}
   else return;
 });
 document.addEventListener('input',e=>{const el=e.target;if(el.dataset.chg==='setw'||el.dataset.chg==='setr')el.classList.remove('dim')});

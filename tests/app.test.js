@@ -238,6 +238,28 @@ const eq = (a, b, msg) => { const A = JSON.stringify(a), B = JSON.stringify(b); 
       eq(await p.evaluate(() => S.slog.length), 1, 'kept after reload');
       await ctx.close(); }
 
+    // ---- feedback: sign-in needed; sent through the function, or saved directly when the function can't be reached ----
+    { const { ctx, p } = await fresh();
+      await p.evaluate(() => { closeSheet(); ACT.tab({ dataset: { v: 'more' } }); });
+      await p.click('[data-act="feedback"]');
+      eq(await p.evaluate(() => /Sign in to send feedback/.test(document.querySelector('#sheet').textContent)), true, 'feedback without an account asks to sign in');
+      await p.evaluate(() => { closeSheet(); window.FBI = []; window.FBF = 0;
+        const from = () => ({ insert: async r => { FBI.push(r); return { error: null }; }, upsert: async () => ({ error: null }) });
+        sb = { functions: { invoke: async (n, o) => { FBF++; window.FBO = o.body; return FBF === 1 ? { data: { ok: true }, error: null } : { data: null, error: new Error('not found') }; } }, from };
+        USER = { id: 'u1', email: 'tester@example.com' }; });
+      await p.click('[data-act="feedback"]');
+      eq(await p.evaluate(() => document.querySelector('#fbsend').disabled), true, 'Send is off until something is typed');
+      await p.click('[data-act="fbkind"][data-v="idea"]');
+      await p.fill('#f_fbk', 'Add a dark purple theme');
+      await p.click('#fbsend'); await p.waitForTimeout(200);
+      eq(await p.evaluate(() => [FBF, FBO.kind, FBO.message, !!FBO.context.device, FBI.length, document.querySelector('#sheet').hidden]), [1, 'idea', 'Add a dark purple theme', true, 0, true], 'sent through the function, sheet closed');
+      await p.click('[data-act="feedback"]');
+      eq(await p.evaluate(() => [document.querySelector('#f_fbk').value, document.querySelector('.opt.on').dataset.v]), ['', 'problem'], 'form is fresh after sending');
+      await p.fill('#f_fbk', 'Timer froze'); await p.click('#fbsend'); await p.waitForTimeout(200);
+      eq(await p.evaluate(() => [FBF, FBI.length, FBI[0] && FBI[0].message]), [2, 1, 'Timer froze'], 'function down: saved straight to the table');
+      await p.evaluate(() => { sb = null; USER = null; });
+      await ctx.close(); }
+
     // ---- library upgrade from an older device copy (the hip thrust case) ----
     { const { ctx, p } = await fresh();
       await p.evaluate(() => {

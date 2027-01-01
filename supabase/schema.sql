@@ -46,3 +46,37 @@ alter table public.user_core drop constraint if exists core_size;
 alter table public.user_core add constraint core_size check (pg_column_size(data) < 2000000);
 alter table public.mesos drop constraint if exists meso_size;
 alter table public.mesos add constraint meso_size check (pg_column_size(data) < 2000000 and length(id) <= 64);
+
+-- Feedback and problem reports (added 2026-12-31). Signed-in users can send; each can see only their own.
+-- The owner reads them in Table Editor > feedback. The edge function supabase/functions/feedback also emails a copy.
+create table if not exists public.feedback (
+  id bigint generated always as identity primary key,
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  email text,
+  kind text not null check (kind in ('problem','idea','other')),
+  message text not null check (length(message) between 1 and 4000),
+  context jsonb check (context is null or pg_column_size(context) < 4000),
+  created_at timestamptz not null default now()
+);
+alter table public.feedback enable row level security;
+drop policy if exists "send feedback" on public.feedback;
+create policy "send feedback" on public.feedback for insert to authenticated with check ((select auth.uid()) = user_id);
+drop policy if exists "own feedback" on public.feedback;
+create policy "own feedback" on public.feedback for select to authenticated using ((select auth.uid()) = user_id);
+revoke all on public.feedback from anon;
+grant select, insert on public.feedback to authenticated;
+
+-- Stamps who sent it and when (the client can't fake these), and allows 5 reports an hour per account.
+create or replace function public.feedback_stamp()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  new.user_id := auth.uid();
+  new.email := auth.jwt() ->> 'email';
+  new.created_at := now();
+  if (select count(*) from public.feedback where user_id = new.user_id and created_at > now() - interval '1 hour') >= 5 then
+    raise exception 'Too many reports in the last hour. Try again later.';
+  end if;
+  return new;
+end $$;
+drop trigger if exists feedback_stamp on public.feedback;
+create trigger feedback_stamp before insert on public.feedback for each row execute function public.feedback_stamp();
