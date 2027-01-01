@@ -1731,8 +1731,13 @@ function recSheet(mu){
 /* Feedback (2026-12-31): saved to Supabase table feedback through the edge function "feedback", which also emails the
    owner a copy. If the function can't be reached the row is inserted directly (saved, not emailed). Signed-in only. */
 const FB_KINDS=[['problem','Problem'],['idea','Idea'],['other','Other']];
-function fbContext(){const m=meso(),s=ui.tab==='workout'&&m?curSession():null;
-  return {screen:ui.tab+(ui.sub?'/'+ui.sub:''),plan:m?(m.quick?'quick workout':m.name+(s?' · week '+s.wk+' day '+(s.di+1):'')):'none',device:navigator.userAgent.slice(0,200),size:innerWidth+'x'+innerHeight,page:document.lastModified}}
+// Where the user was: the screen they left for More (the feedback button lives there), with the workout they had open.
+const TAB_NM={workout:'Workout',mesos:'Plans',templates:'Templates',exercises:'Exercises',more:'More'};
+function fbWhere(){let w=TAB_NM[ui.tab]||ui.tab;if(ui.sub)w+=' / '+ui.sub;const m=meso();
+  if(ui.tab==='workout'&&m){const s=curSession();if(m.quick)w+=' · quick workout';else if(s){const d=m.days[s.di];w+=' · '+m.name+' · week '+s.wk+' · '+((d&&d.name)||'day '+(s.di+1))+(s.skipped?' (skipped)':s.done?' (finished)':sessCounts(s).d?' (in progress)':' (not started)')}}
+  return w}
+function fbContext(){const m=meso();
+  return {'came from':ui.tab==='more'&&!ui.sub&&ui.from?ui.from:fbWhere(),plan:m?(m.quick?'quick workout':m.name):'none',device:navigator.userAgent.slice(0,200),size:innerWidth+'x'+innerHeight,page:document.lastModified}}
 function feedbackSheet(){
   const f=ui.fbk=ui.fbk||{kind:'problem',msg:''};
   if(!sb||!USER)return sheet('<h2>Send feedback</h2><p>Sign in to send feedback, so I can write back to you. Your log stays as it is.</p><div class="foot"><button class="btn" data-act="close">Close</button>'+(sb?'<button class="btn pri" data-act="fbsignin">Sign in</button>':'')+'</div>');
@@ -2538,7 +2543,7 @@ ldsave(){const s=curSession(),x=s.exs[ui.ei],e=ex(x.exId),b=num($('#f_bar').valu
   x.sets.forEach(t=>{t.w=cv(t.w);t.pw=cv(t.pw)});x.side=nS;x.bar=nB;if(nL)x.lm=true;else delete x.lm;
   const wasLm=e.load==='lm';e.load=v==='total'?'total':v;if(nS)e.bar=nB;if(nS||wasLm)setLandmine(e.id,nL);
   mark('core');commit(s);closeSheet();render();toast(nL?'Landmine: total is the bar plus one end.':nS?'Entering one end. Total is bar plus both ends.':'Entering total weight.')},
-tab(el){if(PRAC)practiceEnd();ui.tab=el.dataset.v;ui.sub=null;ui.tpl=null;render();window.scrollTo(0,0)},
+tab(el){if(PRAC)practiceEnd();if(ui.tab!=='more')ui.from=fbWhere();ui.tab=el.dataset.v;ui.sub=null;ui.tpl=null;render();window.scrollTo(0,0)},
 log(el){const c=ctx(el);toggleSet(c.ei,c.si)},
 wuadd(el){const s=curSession(),x=s.exs[ctx(el).ei];x.wu=x.wu||[];x.wu.push({w:null,r:null,done:false});commit(s);render()},
 wurm(el){const s=curSession(),x=s.exs[ctx(el).ei],wi=+el.closest('[data-wi]').dataset.wi;x.wu.splice(wi,1);if(!x.wu.length)delete x.wu;commit(s);render()},

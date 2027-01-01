@@ -253,6 +253,7 @@ const eq = (a, b, msg) => { const A = JSON.stringify(a), B = JSON.stringify(b); 
       await p.fill('#f_fbk', 'Add a dark purple theme');
       await p.click('#fbsend'); await p.waitForTimeout(200);
       eq(await p.evaluate(() => [FBF, FBO.kind, FBO.message, !!FBO.context.device, FBI.length, document.querySelector('#sheet').hidden]), [1, 'idea', 'Add a dark purple theme', true, 0, true], 'sent through the function, sheet closed');
+      eq(await p.evaluate(() => /^Workout · .+ · week 1 · .+ \(not started\)$/.test(FBO.context['came from'])), true, 'reports the workout they came from, not More: ' + await p.evaluate(() => FBO.context['came from']));
       await p.click('[data-act="feedback"]');
       eq(await p.evaluate(() => [document.querySelector('#f_fbk').value, document.querySelector('.opt.on').dataset.v]), ['', 'problem'], 'form is fresh after sending');
       await p.fill('#f_fbk', 'Timer froze'); await p.click('#fbsend'); await p.waitForTimeout(200);
