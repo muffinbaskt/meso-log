@@ -355,9 +355,7 @@ eq([1, 2, 3, 4, 5, 6, 7].map(n => T.blankDays(n).length), [1, 2, 3, 4, 5, 6, 7],
   eq(new Set(T.S.exercises.map(e => e.id)).size, T.S.exercises.length, 'library ids are unique');
   eq(['ab-wheel', 'burpee', 'curl-machine', 'bodyweight-squat-2-3'].some(id => T.ex(id)), false, 'custom exercises from the other app are left out');
   eq(T.ex('bench-press-barbell').name, 'Bench Press (Medium Grip)', 'old ids keep working under the new name');
-  eq(T.S.templates[0].days.every(d => d.items.every(i => T.ex(i.exId))), true, 'sample template points at real exercises');
-  eq([T.S.templates.length, T.S.templates[0].name, T.S.templates[0].days.length], [8, "Gay Boy Bryan's Ultimate Gay Plan", 6], 'new users start with the 6-day plan first (plus the 7 built-ins)');
-  eq(T.S.templates[0].days.map(d => d.items.length), [3, 4, 2, 3, 4, 3], 'every exercise in the plan made it in');
+  eq([T.S.templates.length, T.S.templates.some(t => t.id === 'tpl-6day')], [7, false], 'new users get the 7 built-ins, not the owner plan');
   eq(UL.every(d => d.items.every(i => T.ex(i.exId))), true, 'the old sample\'s exercises are all still in the library');
   // An older account: old default names, a renamed built-in, a custom exercise, and logged history.
   const old = { v: 1, prefs: { unit: 'kg', bw: 80 }, exercises: [
@@ -717,7 +715,7 @@ eq([90, 95, 114, 133, 152, 171, 200].map(b => T.hrZone(b, 190)), [-1, 0, 1, 2, 3
   T.S = keep; }
 // ---- built-in templates ----
 { const st = T.seedState(), ids = new Set(st.exercises.map(e => e.id)), bt = T.builtinTpls();
-  eq([st.templates.length, st.templates[0].id, st.tplv], [8, 'tpl-6day', T.TPL_V], 'new users: the owner plan first, then the 7 built-ins');
+  eq([st.templates.length, st.templates[0].id, st.tplv], [7, 'tpl-fullbody3', T.TPL_V], 'new users: the 7 built-ins only');
   eq(bt.flatMap(t => t.days.flatMap(d => d.items)).filter(i => !ids.has(i.exId)).length, 0, 'every built-in exercise is in the library');
   eq(bt.filter(t => new Set(t.days.map(d => d.weekday)).size !== t.days.length).map(t => t.id), [], 'no built-in uses a weekday twice');
   eq(bt.map(t => t.days.length), [3, 4, 6, 3, 3, 4, 2], 'days per built-in');

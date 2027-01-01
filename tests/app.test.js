@@ -31,7 +31,15 @@ const eq = (a, b, msg) => { const A = JSON.stringify(a), B = JSON.stringify(b); 
     p.on('pageerror', e => errs.push(e.message));
     await p.goto(URL); await p.waitForFunction(() => typeof S === 'object' && document.querySelector('#app') && document.querySelector('#app').innerHTML.length > 0);
     const local = await p.$('text=Use without an account'); if (local) await local.click();   // supabase-js is blocked, so usually straight in
-    await p.evaluate(() => { S.prefs.tour = 1; delete S.prefs.needsSetup; closeSheet(); ACT.newmeso(); npStart(S.templates[0].id); ACT.mesocreate(); });
+    // The owner's 6-day plan (no longer given to new users) is the fixture every test plan starts from.
+    await p.evaluate(() => { const it = (n, s) => ({ exId: libId(n), sets: s }); S.templates.unshift(...[{id:'tpl-6day',name:"Gay Boy Bryan's Ultimate Gay Plan",days:[
+    {name:'Chest/Tri',weekday:0,items:[it('Dumbbell Press (Flat)',3),it('Dumbbell Overhead Extension',3),it('Pushup (Deficit)',3)]},
+    {name:'Back/Biceps',weekday:1,items:[it('Pullup (Parallel Grip)',3),it('Concentration Curl',3),it('Dumbbell Curl (Alternating)',3),it('Dumbbell Bent Over Shrug (Traps)',3)]},
+    {name:'Legs of Death',weekday:2,items:[it('Goblet Squat',3),it('Dumbbell Hip Thrust (Single Leg)',3)]},
+    {name:'Chest/Tri',weekday:4,items:[it('Dumbbell Press (Flat)',4),it('Dumbbell Overhead Extension',3),it('Pushup (Deficit)',4)]},
+    {name:'Back/Bicep',weekday:5,items:[it('Pullup (Parallel Grip)',3),it('Dumbbell Row (Single-Arm, Supported)',3),it('Dumbbell Curl (Alternating)',3),it('Dumbbell Leaning Shrug (Traps)',3)]},
+    {name:'Legs of Again Death',weekday:6,items:[it('Bulgarian Split Squat (Quad-Focused)',3),it('Goblet Squat',3),it('Barbell Hip Thrust',3)]}]}]);
+      S.prefs.tour = 1; delete S.prefs.needsSetup; closeSheet(); ACT.newmeso(); npStart(S.templates[0].id); ACT.mesocreate(); });
     return { ctx, p };
   };
   // Tick a set the way a thumb does (the ✓ button), and close whatever question sheet pops up after it.

@@ -777,7 +777,7 @@ function upgradeLib(st){
 }
 const idOf=n=>slug(n);
 /* Built-in starter templates (2026-12-31, owner asked for these). Original plans written for this app; week 1 sets start
-   low because feedback adds sets. weekday 0 = Monday. New users get them in seedState; existing accounts get any they
+   low because feedback adds sets. weekday 0 = Monday. New users get only these (seedState); existing accounts get any they
    don't have once per TPL_V (upgradeTpl), so a deleted one never comes back. To add one: append it and bump TPL_V. */
 const TPL_V=2;
 const BUILTIN_TPL=[
@@ -819,14 +819,7 @@ function upgradeTpl(st){if((st.tplv||1)>=TPL_V)return false;const have=new Set((
   for(const t of builtinTpls())if(!have.has(t.id))st.templates.push(t);st.tplv=TPL_V;return true}
 function seedState(){
   const exercises=LIB.map(libEx);
-  const it=(n,s)=>({exId:libId(n),sets:s});
-  const templates=[{id:'tpl-6day',name:"Gay Boy Bryan's Ultimate Gay Plan",days:[
-    {name:'Chest/Tri',weekday:0,items:[it('Dumbbell Press (Flat)',3),it('Dumbbell Overhead Extension',3),it('Pushup (Deficit)',3)]},
-    {name:'Back/Biceps',weekday:1,items:[it('Pullup (Parallel Grip)',3),it('Concentration Curl',3),it('Dumbbell Curl (Alternating)',3),it('Dumbbell Bent Over Shrug (Traps)',3)]},
-    {name:'Legs of Death',weekday:2,items:[it('Goblet Squat',3),it('Dumbbell Hip Thrust (Single Leg)',3)]},
-    {name:'Chest/Tri',weekday:4,items:[it('Dumbbell Press (Flat)',4),it('Dumbbell Overhead Extension',3),it('Pushup (Deficit)',4)]},
-    {name:'Back/Bicep',weekday:5,items:[it('Pullup (Parallel Grip)',3),it('Dumbbell Row (Single-Arm, Supported)',3),it('Dumbbell Curl (Alternating)',3),it('Dumbbell Leaning Shrug (Traps)',3)]},
-    {name:'Legs of Again Death',weekday:6,items:[it('Bulgarian Split Squat (Quad-Focused)',3),it('Goblet Squat',3),it('Barbell Hip Thrust',3)]}]}].concat(builtinTpls());
+  const templates=builtinTpls();   // the owner's own 6-day plan is on their account only (owner, 2026-12-31)
   return {v:1,prefs:{unit:'lb',bw:200,bar:45,barLoad:'total',needsSetup:true},exercises,templates,mesos:[],activeMeso:null,track:{},slog:[],libv:LIB_V,tplv:TPL_V};
 }
 let S=seedState();
