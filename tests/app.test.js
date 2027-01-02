@@ -286,6 +286,21 @@ const eq = (a, b, msg) => { const A = JSON.stringify(a), B = JSON.stringify(b); 
       eq(await p.evaluate(() => [meso().days.length, curSession().exs.length > 0]), [6, true], 'a plan made from a built-in works');
       await ctx.close(); }
 
+    // ---- the screen stays awake for 2 minutes after the rest timer's Go; the pill's stop lets go at once ----
+    { const { ctx, p } = await fresh();
+      await p.evaluate(() => { window.WL = { req: 0, rel: 0 };
+        Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: { request: async () => { WL.req++; return { release: async () => { WL.rel++; }, addEventListener() {} }; } } });
+        S.prefs.sound = false; S.prefs.rest = { on: true, secs: 60 }; restStart('x'); });
+      await p.waitForTimeout(100);
+      await p.evaluate(() => { REST.end = Date.now() + 300; });
+      await p.waitForTimeout(800);
+      eq(await p.evaluate(() => [REST.end, WL.req, WL.rel, !!REST.wl, !!REST.wlT]), [0, 1, 0, true, true], 'after Go: timer done, screen lock still held for 2 minutes');
+      await p.evaluate(() => restStart('x')); await p.waitForTimeout(100);
+      eq(await p.evaluate(() => [WL.req, WL.rel, !!REST.wlT]), [1, 0, false], 'a new rest keeps the same lock');
+      await p.evaluate(() => ACT.reststop());
+      eq(await p.evaluate(() => [WL.rel, !!REST.wl]), [1, false], 'stopping with the pill lets the screen sleep again');
+      await ctx.close(); }
+
     // ---- library upgrade from an older device copy (the hip thrust case) ----
     { const { ctx, p } = await fresh();
       await p.evaluate(() => {

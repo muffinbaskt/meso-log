@@ -936,8 +936,12 @@ function setLandmine(exId,on){for(const m of S.mesos){let ch=false;for(const z o
 const totOf=(x,w)=>x.assist?Math.max(0,(x.abw||0)-w):x.plus?(x.abw||0)+w:x.side?(x.bar||0)+ends(x)*w:w;   // assisted: load moved = bodyweight - assistance
 // Compares a logged set's estimated 1RM (on total weight) with the planned set's: 'up', 'down', or null when equal.
 // Week 1 has no real expectation yet, and a set with no planned weight has nothing to compare against.
-function vsPlan(x,t,wk){
+function vsPlan(x,t,wk,rir){
   if(wk===1||!t.done||t.pw==null||t.pr==null||t.w==null||t.r==null)return null;
+  // A typed weight re-plans reps with a cap at the top of the range (reweigh), which can shrink the plan (owner,
+  // 2027-01-02: 45 x 21 got "up" after 45 x 24 the week before). Compare with the reps the original plan asks for at
+  // the logged weight instead: no cap, rounded the same way, so doing exactly the re-planned reps is neither.
+  if(t.pe1!=null&&rir!=null){const T=totOf(x,t.w);if(T>0){const need=Math.max(1,Math.round((t.pe1/T-1)*30-rir+1e-9));return t.r>need?'up':t.r<need?'down':null}}
   const d=e1rm(totOf(x,t.w),t.r)-e1rm(totOf(x,t.pw),t.pr);
   return d>1e-9?'up':d<-1e-9?'down':null;
 }
@@ -1888,7 +1892,7 @@ async function saveFile(name,data,type,what){
   if(!(window.claude&&window.claude.use)){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type}));a.download=name;document.body.appendChild(a);a.click();a.remove();toast(what+' downloaded');return}
   try{const dl=await claude.use('downloads');if(dl){await dl.save({filename:name,data});toast(what+' saved');return}}catch(e){if(e&&e.code==='declined')return}
   sheet('<h2>'+esc(what)+'</h2><p style="color:var(--muted)">Saving files is not available here. Copy this text and keep it somewhere safe.</p><textarea id="f_exp" class="in" readonly style="min-height:160px;font-size:12px">'+esc(data)+'</textarea><div class="foot"><button class="btn" data-act="close">Close</button><button class="btn pri" data-act="copyexp">Copy</button></div>')}
-const vsCell=(x,t)=>(v=>v?'<button class="ib chartb '+v+'" data-act="exchart" aria-label="'+(v==='up'?'Beat':'Below')+' the plan. Progress chart">'+(v==='up'?I.chart:I.chartDown)+'</button>':'<span></span>')(vsPlan(x,t,ui.wk));
+const vsCell=(x,t)=>(v=>v?'<button class="ib chartb '+v+'" data-act="exchart" aria-label="'+(v==='up'?'Beat':'Below')+' the plan. Progress chart">'+(v==='up'?I.chart:I.chartDown)+'</button>':'<span></span>')(vsPlan(x,t,ui.wk,(m=>m&&!m.quick&&!isDl(m,ui.wk)?rirFor(m,ui.wk):null)(meso())));
 function practiceStart(){if(PRAC)return;if(HR.log){toast('Stop heart rate logging first');return}
   closeSheet();restStop();PRAC={S,tab:ui.tab,wk:ui.wk,di:ui.di};S=clone(S);
   S.prefs.rest={on:true,secs:30};   // short rest so the timer, the 20 s voice and "Go" all show up in practice
@@ -2150,11 +2154,12 @@ function restAudio(){if(!soundOn())return null;try{const A=window.AudioContext||
 function restStart(owner){
   const r=restPrefs();if(!r.on)return;restAudio();REST.owner=owner||null;   // inside the tap, so the browser lets it play later
   REST.end=Date.now()+r.secs*1000;REST.said=r.secs<=20;$('#restpill').hidden=false;pillPlace();document.body.classList.add('resting');$('#reststopb').innerHTML=I.x;
+  clearTimeout(REST.wlT);REST.wlT=null;
   if(!REST.wl&&navigator.wakeLock)navigator.wakeLock.request('screen').then(w=>{REST.wl=w;w.addEventListener('release',()=>{if(REST.wl===w)REST.wl=null})}).catch(()=>{});
   clearInterval(REST.iv);REST.iv=setInterval(restTick,250);restTick();
 }
 function restTick(){if(!REST.end)return;const left=REST.end-Date.now();
-  if(left<=0){const late=-left>5000;restStop();if(!late)restGo();return}
+  if(left<=0){const late=-left>5000;restStop(!late);if(!late)restGo();return}
   if(left>20500)REST.said=false;   // +15 pushed it back over 20 s, so warn again
   else if(!REST.said&&left<=20000){REST.said=true;if(left>18000)restWarn()}   // no warning if the page noticed late (screen off)
   $('#resttime').textContent=mmss(Math.ceil(left/1000));
@@ -2167,7 +2172,12 @@ const restKey=s=>{const m=meso();return m&&s?m.id+':'+s.key:null};
 function restStopFor(s){if(!REST.owner||REST.owner===restKey(s))restStop()}
 function restBanner(s){if(!(REST.end>Date.now())||!REST.owner||REST.owner===restKey(s))return '';const [mid,key]=REST.owner.split(':'),m=S.mesos.find(z=>z.id===mid);if(!m)return '';
   const [wk,di]=key.split('-').map(Number);return '<button class="li restback" data-act="restback"><div><b>Resting in '+(m.quick?'your quick workout':'Week '+wk+' · '+esc((m.days[di]||{}).name||'Day '+(di+1)))+'</b><small>The timer keeps running while you look at this one. Tap to go back.</small></div><span class="chev">'+I.chev+'</span></button>'}
-function restStop(){clearInterval(REST.iv);REST.iv=null;REST.end=0;REST.owner=null;$('#restpill').hidden=true;document.body.classList.remove('resting');if(REST.wl){REST.wl.release().catch(()=>{});REST.wl=null}
+/* The screen stays awake while resting and for WAKE_AFTER past the Go (owner, 2027-01-02: the phone slept mid-set when
+   the screen wasn't touched after the timer went off). A new rest keeps the same lock; the pill's ✕ lets go at once. */
+const WAKE_AFTER=120000;
+function wakeOff(){clearTimeout(REST.wlT);REST.wlT=null;if(REST.wl){REST.wl.release().catch(()=>{});REST.wl=null}}
+function restStop(hold){clearInterval(REST.iv);REST.iv=null;REST.end=0;REST.owner=null;$('#restpill').hidden=true;document.body.classList.remove('resting');
+  if(hold===true&&REST.wl){clearTimeout(REST.wlT);REST.wlT=setTimeout(wakeOff,WAKE_AFTER)}else wakeOff();
   const el=$('#sheet .rrun');if(el)el.hidden=true}
 function restGo(){
   if(!matchMedia('(prefers-reduced-motion: reduce)').matches){const f=document.createElement('div');f.className='restflash';document.body.appendChild(f);setTimeout(()=>f.remove(),1500)}

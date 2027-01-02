@@ -180,6 +180,12 @@ eq(T.vsPlan(tot, { w: 100, r: 11, pw: 100, pr: 10, done: true }, 2), 'up', 'more
 eq(T.vsPlan(tot, { w: 100, r: 10, pw: 100, pr: 10, done: true }, 2), null, 'hitting the plan exactly shows nothing');
 eq(T.vsPlan(tot, { w: 100, r: 9, pw: 100, pr: 10, done: true }, 2), 'down', 'fewer reps at planned weight is down');
 eq(T.vsPlan(tot, { w: 90, r: 10, pw: 100, pr: 10, done: true }, 2), 'down', 'less weight at planned reps is down');
+{ // typed a lighter weight: reps are re-planned but capped at the top of the range; the icon must use the uncapped target
+  const t = { w: 60, r: 12, pw: 60, pr: 12 };
+  T.reweigh(per, t, 45, 1, 12);
+  eq([t.pw, t.pr, Math.round(t.pe1 * 10) / 10], [45, 12, 236.5], 'back-off set at 45/end: reps capped at 12');
+  eq([21, 22, 23].map(r => T.vsPlan(per, { ...t, w: 45, r, done: true }, 3, 1)), ['down', null, 'up'], '45 x 21 is below the real target (22), not up');
+  eq(T.vsPlan(per, { ...t, w: 45, r: 21, done: true }, 3), 'up', 'without the week target it falls back to the capped plan'); }
 eq(T.vsPlan(tot, { w: 100, r: 12, pw: 100, pr: 10, done: true }, 1), null, 'never in week 1');
 eq(T.vsPlan(tot, { w: 100, r: 5, pw: 100, pr: 10, done: true }, 1), null, 'no down in week 1 either');
 eq(T.vsPlan(tot, { w: 135, r: 10, pw: null, pr: 10, done: true }, 2), null, 'no planned weight, nothing to compare');
